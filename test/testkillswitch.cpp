@@ -2136,6 +2136,9 @@ private slots:
         ThreatInfo result = detector.analyze(item, events);
         QCOMPARE(result.level, ThreatLevel::High);
         QVERIFY(result.description.contains("rate"));
+        // The alert shows the numbers, not the format placeholders
+        QVERIFY2(!result.description.contains(QLatin1Char('%')), qPrintable(result.description));
+        QVERIFY2(result.description.contains(QStringLiteral("(limit: 5.0)")), qPrintable(result.description));
     }
 
     void testMassDelete_AffectedFilesUseLocalPaths()
