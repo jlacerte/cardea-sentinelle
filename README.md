@@ -267,6 +267,7 @@ On Windows, [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md) walks through the who
 py test/scripts/simulate-ransomware.py seed "C:\Users\you\Nextcloud\sentinel-sandbox" --yes
 
 # 2. Attack it the way a real family would (rename, inplace, header, chunked, delete-recreate, notes, canary, mass-delete)
+#    or measure a known gap (wipe, zero, base64, sparse, archive, slow-delete, unsigned, notes-unlisted)
 py test/scripts/simulate-ransomware.py attack --mode header "C:\Users\you\Nextcloud\sentinel-sandbox" --yes
 
 # 3. Watch the client pause and alert; reset the Kill Switch in Settings > Kill Switch, then restore the sandbox

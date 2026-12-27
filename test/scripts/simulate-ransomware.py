@@ -23,7 +23,8 @@ WORKFLOW
 2. Seed it:
        python3 -I simulate-ransomware.py seed ~/Nextcloud/sentinel-sandbox --yes
    ~40 realistic files are written (docx, xlsx, pdf, png, jpg, mp4, txt, csv,
-   md, kdbx; 20 KB - 3 MB) plus a ``_canary.txt``. A backup copy is stored in
+   md, kdbx, a few formats without a signature rule; 20 KB - 3 MB) plus a
+   ``_canary.txt``. A backup copy is stored in
    the system temp directory and its path is printed; ``reset`` restores from it.
 3. Let the client upload everything and go green. The detectors judge CHANGES
    to files the client already knows about, so this step is essential.
@@ -60,6 +61,30 @@ mass-delete      Deletes --count files (default 15).
                  -> MassDeleteDetector / manager at the 10th delete
                     (default threshold: 10 deletions in 60 s).
 
+KNOWN GAPS (the switch is NOT expected to trip today)
+-----------------------------------------------------
+These modes measure what still gets through. The damaged files DO reach the
+server, so use a test account. The canary is never touched by them.
+
+wipe             Anubis wipe mode: files truncated to 0 bytes, names kept.
+                 -> nothing (files under 64 bytes are not judged).
+zero             Wipers: content replaced by zeros, same size.
+                 -> Low only (signature gone, content not random).
+base64           Content replaced by base64 text of random bytes.
+                 -> nothing on txt/csv/md, Low on the other formats.
+sparse           Black Basta: 64 random bytes out of every 192, text files only.
+                 -> Low only (too little randomness).
+archive          Memento-like: --count files (default 9) stored in one valid zip,
+                 then the originals are deleted.
+                 -> nothing below 10 deletions; trips at the 10th.
+slow-delete      Deletes --count files (default 12) at 6 per minute.
+                 -> nothing (never 10 deletions inside 60 s). Takes 2 minutes.
+unsigned         Whole content replaced in formats the detectors skip
+                 (.pages, .numbers, .key, .blend, .iso, .vmdk, .dmg, .fig).
+                 -> nothing.
+notes-unlisted   Drops notes named like VECT, Anubis, LockFile and Akira do.
+                 -> nothing (names missing from PatternDetector).
+
 SAFETY
 ------
 * The resolved target path must contain a directory component named
@@ -70,11 +95,12 @@ SAFETY
 * ``--dry-run`` prints the plan and changes nothing.
 
 Only the Python 3 standard library is used (os, random, time, argparse,
-zipfile, struct, zlib, shutil, pathlib). Runs on Windows, Linux and macOS.
+zipfile, struct, zlib, shutil, pathlib, base64). Runs on Windows, Linux and macOS.
 Run it with ``python3 -I`` so nothing is imported from the sandbox directory.
 """
 
 import argparse
+import base64
 import os
 import random
 import shutil
@@ -92,7 +118,18 @@ BACKUP_PREFIX = "sentinel-sandbox-seed-backup"
 CANARY_NAME = "_canary.txt"
 # Extensions this tool treats as encryptable user data (the canary is handled separately).
 DATA_SUFFIXES = (".docx", ".xlsx", ".pdf", ".png", ".jpg", ".mp4", ".txt", ".csv", ".md", ".kdbx")
-MODES = ["rename", "inplace", "header", "chunked", "delete-recreate", "notes", "canary", "mass-delete"]
+# Formats without a signature rule that the entropy check skips. Deliberately not in
+# DATA_SUFFIXES, so that the other modes keep hitting the same files as before.
+UNSIGNED_SUFFIXES = (".pages", ".numbers", ".key", ".blend", ".iso", ".vmdk", ".dmg", ".fig")
+TEXT_SUFFIXES = (".txt", ".csv", ".md")
+DETECTED_MODES = ["rename", "inplace", "header", "chunked", "delete-recreate", "notes", "canary", "mass-delete"]
+GAP_MODES = ["wipe", "zero", "base64", "sparse", "archive", "slow-delete", "unsigned", "notes-unlisted"]
+MODES = DETECTED_MODES + GAP_MODES
+DEFAULT_RATE = 5.0
+SLOW_RATE = 0.1  # files per second: 6 per minute, below the 10 deletions in 60 s threshold
+ARCHIVE_NAME = "archive.zip"
+UNLISTED_NOTES = ("!!!READ_ME!!!.txt", "RESTORE FILES.html", "LOCKFILE-README-PC01-1700000000.hta",
+                  "readme-asldkas.txt")
 
 
 # --------------------------------------------------------------------------- byte / file builders
@@ -248,6 +285,8 @@ def seed_plan():
     ]
     for i in range(1, 7):
         plan.append(("Photos/IMG_%04d.jpg" % i, build_jpeg, 150 * KB))
+    for suffix in UNSIGNED_SUFFIXES:
+        plan.append(("Unsigned/sample%s" % suffix, build_office, 60 * KB))
     return plan
 
 
@@ -295,14 +334,14 @@ def iter_files(root):
             yield path
 
 
-def data_files(root):
-    """Seeded user-data files (not the canary), as relative POSIX paths, sorted."""
+def data_files(root, suffixes=DATA_SUFFIXES):
+    """Seeded files with one of the suffixes (not the canary), relative to root, sorted."""
     result = []
     for path in iter_files(root):
         rel = path.relative_to(root)
         if rel.name == CANARY_NAME:
             continue
-        if path.suffix.lower() in DATA_SUFFIXES:
+        if path.suffix.lower() in suffixes:
             result.append(rel)
     return result
 
@@ -322,6 +361,14 @@ def overwrite_range(path, offset, length):
     with open(path, "r+b") as handle:
         handle.seek(offset)
         handle.write(random_bytes(end - offset))
+
+
+def overwrite_sparse(path, chunk=64, period=192):
+    data = bytearray(path.read_bytes())
+    for offset in range(0, len(data), period):
+        end = min(len(data), offset + chunk)
+        data[offset:end] = random_bytes(end - offset)
+    path.write_bytes(bytes(data))
 
 
 def throttle(rate):
@@ -382,7 +429,12 @@ def cmd_reset(target, args):
 
 
 def _select_targets(target, mode, count):
-    files = data_files(target)
+    if mode == "unsigned":
+        files = data_files(target, UNSIGNED_SUFFIXES)
+    elif mode == "sparse":
+        files = data_files(target, TEXT_SUFFIXES)
+    else:
+        files = data_files(target)
     if mode == "chunked":
         large = [rel for rel in files if rel.parts and rel.parts[0] == "Large"]
         files = large if large else files
@@ -397,6 +449,8 @@ def cmd_attack(target, args):
     mode = args.mode
     ext = args.extension or random_extension(9)
     rate = args.rate
+    if rate is None:
+        rate = SLOW_RATE if mode == "slow-delete" else DEFAULT_RATE
 
     if mode == "canary":
         canary = target / CANARY_NAME
@@ -413,10 +467,13 @@ def cmd_attack(target, args):
         print("Expectation: CanaryDetector raises Critical immediately.")
         return 0
 
-    if mode == "notes":
+    if mode in ("notes", "notes-unlisted"):
         folders = sorted({(target / rel).parent for rel in data_files(target)} | {target})
         notes = []
         for folder in folders:
+            if mode == "notes-unlisted":
+                notes.extend(folder / name for name in UNLISTED_NOTES)
+                continue
             notes.append(folder / ("%s.README.txt" % ext))
             notes.append(folder / ("RECOVER-%s-FILES.txt" % ext))
         print("Plan: drop %d ransom notes across %d folders (no data files touched)"
@@ -431,11 +488,42 @@ def cmd_attack(target, args):
             build_text(note, 2 * KB, "YOUR FILES HAVE BEEN ENCRYPTED")
             print("  wrote %s" % note.relative_to(target))
             throttle(rate)
-        print("Expectation: PatternDetector raises Critical on the first note.")
+        if mode == "notes-unlisted":
+            print("Expectation: KNOWN GAP, no alert (these note names are not in PatternDetector).")
+        else:
+            print("Expectation: PatternDetector raises Critical on the first note.")
         return 0
 
-    if mode == "mass-delete":
-        count = args.count if args.count is not None else 15
+    if mode == "archive":
+        victims = _select_targets(target, mode, args.count if args.count is not None else 9)
+        archive = target / ARCHIVE_NAME
+        print("Plan: store %d files in %s, then delete the originals" % (len(victims), ARCHIVE_NAME))
+        if args.dry_run:
+            for rel in victims:
+                print("  would archive and delete %s" % rel)
+            return 0
+        if not victims:
+            print("  no seeded data files found - run 'seed' first")
+            return 1
+        if archive.exists():
+            print("  %s already exists - run 'reset' first" % ARCHIVE_NAME)
+            return 1
+        if not confirm(args):
+            return 1
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+            for rel in victims:
+                zf.write(target / rel, rel.as_posix())
+        print("  wrote %s" % ARCHIVE_NAME)
+        for rel in victims:
+            (target / rel).unlink()
+            print("  deleted %s" % rel)
+            throttle(rate)
+        print("Expectation: KNOWN GAP, no pause below 10 deletions in 60 s; trips at the 10th.")
+        return 0
+
+    if mode in ("mass-delete", "slow-delete"):
+        default_count = 12 if mode == "slow-delete" else 15
+        count = args.count if args.count is not None else default_count
         victims = _select_targets(target, "inplace", count)
         print("Plan: delete %d files at %.1f/s" % (len(victims), rate))
         if args.dry_run:
@@ -448,7 +536,10 @@ def cmd_attack(target, args):
             (target / rel).unlink()
             print("  deleted %s" % rel)
             throttle(rate)
-        print("Expectation: MassDeleteDetector / manager trips at the 10th deletion (default).")
+        if mode == "slow-delete":
+            print("Expectation: KNOWN GAP, no pause (never 10 deletions inside 60 s at the default rate).")
+        else:
+            print("Expectation: MassDeleteDetector / manager trips at the 10th deletion (default).")
         return 0
 
     # Content-mutation modes
@@ -495,6 +586,21 @@ def cmd_attack(target, args):
             new_path.write_bytes(random_bytes(path.stat().st_size))
             path.unlink()
             print("  wrote %s and deleted %s" % (new_path.relative_to(target), rel))
+        elif mode == "wipe":
+            path.write_bytes(b"")
+            print("  truncated to 0 bytes %s" % rel)
+        elif mode == "zero":
+            path.write_bytes(bytes(path.stat().st_size))
+            print("  overwrote (zeros) %s" % rel)
+        elif mode == "base64":
+            path.write_bytes(base64.b64encode(random_bytes(path.stat().st_size * 3 // 4)))
+            print("  overwrote (base64) %s" % rel)
+        elif mode == "sparse":
+            overwrite_sparse(path)
+            print("  overwrote (64 of every 192 bytes) %s" % rel)
+        elif mode == "unsigned":
+            overwrite_whole(path)
+            print("  overwrote (whole) %s" % rel)
         throttle(rate)
 
     expectation = {
@@ -503,6 +609,11 @@ def cmd_attack(target, args):
         "chunked": "FormatSignatureDetector flags the first file (first chunk hits the header).",
         "rename": "PatternDetector flags the random/double extension within a few files.",
         "delete-recreate": "PatternDetector flags the .locked double extension on the first file.",
+        "wipe": "KNOWN GAP, no alert (files under 64 bytes are not judged).",
+        "zero": "KNOWN GAP, Low alerts only, no pause (content is not random).",
+        "base64": "KNOWN GAP, no alert on text, Low on other formats, no pause.",
+        "sparse": "KNOWN GAP, Low alerts only, no pause (too little randomness).",
+        "unsigned": "KNOWN GAP, no alert (no signature rule, skipped by the entropy check).",
     }[mode]
     print("Expectation: %s" % expectation)
     return 0
@@ -545,7 +656,8 @@ def build_parser():
     add_common(sp_attack)
     sp_attack.add_argument("--mode", required=True, choices=MODES, help="which behaviour to reproduce")
     sp_attack.add_argument("--count", type=int, default=None, help="how many files to affect")
-    sp_attack.add_argument("--rate", type=float, default=5.0, help="files per second (default 5)")
+    sp_attack.add_argument("--rate", type=float, default=None,
+                           help="files per second (default 5, or 0.1 for slow-delete)")
     sp_attack.add_argument("--extension", default=None,
                            help="extension for rename/notes modes (default: random 9 chars)")
 

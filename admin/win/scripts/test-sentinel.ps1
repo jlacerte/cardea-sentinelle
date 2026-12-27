@@ -46,7 +46,8 @@ param(
 
     # -Simulate only
     [string]$Sandbox = "",
-    [ValidateSet("seed", "rename", "inplace", "header", "chunked", "delete-recreate", "notes", "canary", "mass-delete", "reset")]
+    [ValidateSet("seed", "rename", "inplace", "header", "chunked", "delete-recreate", "notes", "canary", "mass-delete",
+                 "wipe", "zero", "base64", "sparse", "archive", "slow-delete", "unsigned", "notes-unlisted", "reset")]
     [string]$Mode = "seed",
     [int]$Count = 0,
 
@@ -499,6 +500,9 @@ function Step-Simulate {
     switch ($Mode) {
         "seed"  { Write-Info "Now wait until the test client shows the folder as fully synced (green), then run an attack mode." }
         "reset" { Write-Info "Sandbox restored. If the Kill Switch is still triggered, reset it in the client (Settings > Kill Switch > Reset)." }
+        { $_ -in "wipe", "zero", "base64", "sparse", "archive", "slow-delete", "unsigned", "notes-unlisted" } {
+            Write-Info "Known gap: the Kill Switch is NOT expected to pause, so the damaged files reach the test server. Check there how many did, then run -Mode reset. If it does pause, reset it in the client as well."
+        }
         default { Write-Info "Watch the test client: the Kill Switch dialog should appear and the folder should show as paused within one sync run. Then reset it in the client and run -Mode reset." }
     }
 }
