@@ -61,7 +61,7 @@ Au premier démarrage, l'assistant de connexion s'ouvre :
 3. attendez l'icône verte, puis vérifiez **Paramètres > Kill Switch** : la
    protection doit être activée.
 
-Après l'ajout du compte, le client s'inscrit au démarrage de la session
+Dès le premier lancement, le client s'inscrit au démarrage de la session
 (`~/.config/autostart/NextcloudDev.desktop`). Vous pouvez le désactiver dans
 **Paramètres > Général**.
 
@@ -111,7 +111,7 @@ que le client officiel.
 ```bash
 rm ~/Applications/nextclouddev.AppImage
 rm -f ~/.local/share/applications/nextclouddev.desktop ~/.config/autostart/NextcloudDev.desktop
-rm -r ~/.config/NextcloudDev      # réglages et compte de test
+rm -r ~/.config/NextcloudDev ~/.local/share/NextcloudDev   # réglages, compte de test, historique des menaces
 ```
 
 Le dossier de test et le client officiel ne sont pas touchés.
