@@ -10,11 +10,11 @@ compiler la variante de test, lancer les tests unitaires, démarrer le client de
 test à côté de votre client Nextcloud habituel, et simuler des attaques
 ransomware dans un dossier bac à sable.
 
-Il n'existe pas encore d'installateur ni de client Windows prêt à lancer : la CI
-Windows ne publie que des résultats de tests (issue #18), donc il faut compiler.
-Sous Linux, un client prêt à lancer existe : voir `GUIDE-INSTALL-LINUX.md`.
+**Pour essayer sans compiler**, la section « Essayer sans compiler » suffit : ni
+Craft, ni Visual Studio, ni dépôt. Il n'y a pas encore d'installateur (issue #18).
+Sous Linux, voir `GUIDE-INSTALL-LINUX.md`.
 
-Un script fait chaque étape avec vérification d'erreur et journal :
+Pour compiler, un script fait chaque étape avec vérification d'erreur et journal :
 `admin\win\scripts\test-sentinel.ps1`. Les commandes manuelles équivalentes sont
 données à chaque fois, pour comprendre ce qui se passe ou dépanner.
 
@@ -36,6 +36,57 @@ données à chaque fois, pour comprendre ce qui se passe ou dépanner.
    temporaire.
 4. **Vérifiez que les versions et la corbeille sont actives sur le serveur**
    (elles le sont par défaut). C'est la vraie protection de la copie serveur.
+5. **À la connexion, choisissez de synchroniser les fichiers, pas les « fichiers
+   virtuels ».** La variante Dev et le client officiel partagent les mêmes
+   identifiants d'extension de l'Explorateur : activer les fichiers virtuels dans
+   le client de test détournerait ceux du client officiel. Le zip de la section
+   suivante n'inclut pas cette fonction.
+
+---
+
+## Essayer sans compiler
+
+La CI produit un dossier prêt à lancer de la variante Dev. Il ne s'installe pas
+et ne modifie pas le client officiel.
+
+1. Connectez-vous à GitHub, ouvrez les
+   [exécutions de « Windows Sentinel Dev Package »](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/windows-dev-package.yml),
+   choisissez la plus récente qui est verte et téléchargez
+   `nextclouddev-windows-x64` sous **Artifacts** (gardé 90 jours).
+2. Dans PowerShell, décompressez dans un chemin court et démarrez :
+
+```powershell
+$zip = "$HOME\Downloads\nextclouddev-windows-x64.zip"
+Unblock-File $zip                                  # évite l'alerte SmartScreen
+Expand-Archive $zip C:\nextclouddev
+C:\nextclouddev\bin\nextclouddev.exe
+```
+
+3. Connectez **un compte de test** à **un dossier de test**, comme à la section 5.
+4. Le simulateur d'attaque est dans le zip. Il lui faut seulement Python 3
+   (`winget install Python.Python.3.12`, puis une nouvelle fenêtre) :
+
+```powershell
+$s = "D:\TestNextcloud\sentinel-sandbox"           # dans le dossier de test
+New-Item -ItemType Directory $s
+py -3 -I C:\nextclouddev\simulate-ransomware.py seed $s --yes
+# attendre l'icône verte, puis attaquer :
+py -3 -I C:\nextclouddev\simulate-ransomware.py attack --mode header $s --yes
+# le client doit se mettre en pause ; restaurer, puis seulement Reset dans le client :
+py -3 -I C:\nextclouddev\simulate-ransomware.py reset $s --yes
+```
+
+Remplacez `header` par les autres modes de la section 6.2 ; les sections 6.3 et 7
+s'appliquent telles quelles.
+
+Si vous avez déjà compilé `nextclouddev.exe`, quittez-le d'abord : les deux
+partagent `%APPDATA%\NextcloudDev`, donc le compte de test déjà configuré.
+
+**Mettre à jour** : quittez le client, supprimez `C:\nextclouddev` et décompressez le
+nouveau zip. **Désinstaller** : supprimez `C:\nextclouddev` et
+`%APPDATA%\NextcloudDev`, et l'entrée `NextcloudDev` dans **Gestionnaire des tâches >
+Applications de démarrage**. Ne redistribuez pas ce zip : le nom et le logo
+Nextcloud y figurent encore (voir `docs/PLAN-RENOMMAGE.md`).
 
 ---
 
@@ -242,7 +293,8 @@ est toujours en vie pendant dix secondes (un plantage immédiat signifie
 presque toujours une DLL manquante). Votre client Nextcloud habituel peut
 rester ouvert.
 
-Au premier démarrage, l'assistant de connexion s'ouvre :
+Au premier démarrage, l'assistant de connexion s'ouvre (choisissez de synchroniser
+les fichiers, pas les fichiers virtuels, voir section 0) :
 
 1. entrez l'adresse de votre serveur et **le compte de test** ;
 2. choisissez **le dossier de test** comme dossier local (par exemple

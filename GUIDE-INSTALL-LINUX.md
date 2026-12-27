@@ -81,19 +81,20 @@ EOF
 
 ## 4. Simuler une attaque
 
-Il faut Python 3 et une copie du dépôt, sur une branche qui contient le
-simulateur (voir la section 2 de `GUIDE-TEST-WINDOWS.md`). Le simulateur
-n'accepte qu'un dossier nommé `sentinel-sandbox`.
+Il faut Python 3 et le simulateur, un seul fichier. Il n'accepte qu'un dossier
+nommé `sentinel-sandbox`.
 
 ```bash
+cd ~/Applications
+curl -fLO https://raw.githubusercontent.com/jlacerte/cardea-sentinelle/claude/project-thread-130j4z/test/scripts/simulate-ransomware.py
 S=~/TestNextcloud/sentinel-sandbox
 mkdir -p "$S"
-python3 -I test/scripts/simulate-ransomware.py seed "$S" --yes
+python3 -I simulate-ransomware.py seed "$S" --yes
 # attendre l'icône verte, puis :
-python3 -I test/scripts/simulate-ransomware.py attack --mode header "$S" --yes
+python3 -I simulate-ransomware.py attack --mode header "$S" --yes
 # le client doit se mettre en pause ; restaurer d'abord les fichiers,
 # puis seulement cliquer sur Reset dans le client :
-python3 -I test/scripts/simulate-ransomware.py reset "$S" --yes
+python3 -I simulate-ransomware.py reset "$S" --yes
 ```
 
 Les autres modes et ce qu'il faut observer sont dans les sections 6 et 7 de
