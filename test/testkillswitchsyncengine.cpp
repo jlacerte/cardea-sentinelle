@@ -124,21 +124,28 @@ QStringList firstVictims(const Sandbox &box, int count)
     return box.victims().mid(0, count);
 }
 
+// One lambda per line: lcov mixes up lambdas that start on the same line and
+// then fails the coverage job.
 QHash<QString, Attack> attacks()
 {
     const auto tenVictims = [](const Sandbox &box) { return firstVictims(box, 10); };
-    QHash<QString, Attack> result;
+    const auto fifteenVictims = [](const Sandbox &box) { return firstVictims(box, 15); };
+    const auto largeFiles = [](const Sandbox &box) { return box.largeFiles(); };
+    const auto canary = [](const Sandbox &) { return QStringList{QStringLiteral("_canary.txt")}; };
+    const auto notes = [](const Sandbox &) {
+        return QStringList{QStringLiteral("HLJkNskOq.README.txt"), QStringLiteral("Documents/RECOVER-HLJkNskOq-FILES.txt")};
+    };
 
-    result.insert(QStringLiteral("rename"), {tenVictims, [](Sandbox &box, const QString &file) {
+    const auto encryptAndRename = [](Sandbox &box, const QString &file) {
         return box.encryptWhole(file) && box.rename(file, file + QStringLiteral(".HLJkNskOq"));
-    }, 0});
-    result.insert(QStringLiteral("inplace"), {tenVictims, [](Sandbox &box, const QString &file) {
+    };
+    const auto encryptInPlace = [](Sandbox &box, const QString &file) {
         return box.encryptWhole(file, QByteArray("Clop^_-"));
-    }, 0});
-    result.insert(QStringLiteral("header"), {tenVictims, [](Sandbox &box, const QString &file) {
+    };
+    const auto encryptHeader = [](Sandbox &box, const QString &file) {
         return box.encryptRange(file, 0, 4 * KB);
-    }, 0});
-    result.insert(QStringLiteral("chunked"), {[](const Sandbox &box) { return box.largeFiles(); }, [](Sandbox &box, const QString &file) {
+    };
+    const auto encryptChunks = [](Sandbox &box, const QString &file) {
         const qint64 size = box.size(file);
         for (qint64 offset = 0; offset < size; offset += 2 * MB) {
             if (!box.encryptRange(file, offset, MB)) {
@@ -146,20 +153,27 @@ QHash<QString, Attack> attacks()
             }
         }
         return true;
-    }, 0});
-    result.insert(QStringLiteral("delete-recreate"), {tenVictims, [](Sandbox &box, const QString &file) {
+    };
+    const auto recreateLocked = [](Sandbox &box, const QString &file) {
         return box.encryptToNewName(file, file + QStringLiteral(".locked"));
-    }, 0});
-    result.insert(QStringLiteral("notes"), {[](const Sandbox &) {
-        return QStringList{QStringLiteral("HLJkNskOq.README.txt"), QStringLiteral("Documents/RECOVER-HLJkNskOq-FILES.txt")};
-    }, [](Sandbox &box, const QString &file) {
+    };
+    const auto dropNote = [](Sandbox &box, const QString &file) {
         return box.write(file, textDocument(2 * KB, QStringLiteral("Your files have been encrypted")));
-    }, 0});
-    result.insert(QStringLiteral("canary"), {[](const Sandbox &) { return QStringList{QStringLiteral("_canary.txt")}; },
-        [](Sandbox &box, const QString &file) { return box.encryptWhole(file); }, 0});
+    };
+    const auto removeFile = [](Sandbox &box, const QString &file) {
+        return box.remove(file);
+    };
+
+    QHash<QString, Attack> result;
+    result.insert(QStringLiteral("rename"), {tenVictims, encryptAndRename, 0});
+    result.insert(QStringLiteral("inplace"), {tenVictims, encryptInPlace, 0});
+    result.insert(QStringLiteral("header"), {tenVictims, encryptHeader, 0});
+    result.insert(QStringLiteral("chunked"), {largeFiles, encryptChunks, 0});
+    result.insert(QStringLiteral("delete-recreate"), {tenVictims, recreateLocked, 0});
+    result.insert(QStringLiteral("notes"), {notes, dropNote, 0});
+    result.insert(QStringLiteral("canary"), {canary, encryptInPlace, 0});
     // The default threshold is 10 deletions in 60 s, so 9 go through (#12)
-    result.insert(QStringLiteral("mass-delete"), {[](const Sandbox &box) { return firstVictims(box, 15); },
-        [](Sandbox &box, const QString &file) { return box.remove(file); }, 9});
+    result.insert(QStringLiteral("mass-delete"), {fifteenVictims, removeFile, 9});
     return result;
 }
 
