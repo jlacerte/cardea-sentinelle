@@ -20,6 +20,7 @@
  */
 
 #include <QtTest>
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -107,6 +108,47 @@ public:
     std::unique_ptr<FakeFolder> folder;
     std::unique_ptr<Sandbox> box;
     QStringList writes; ///< Requests that change something on the server
+};
+
+/// Stands for a slow disk: takes a fixed time to read each file, and finds nothing
+class SlowReader : public ThreatDetector
+{
+public:
+    explicit SlowReader(int msecsPerItem)
+        : _msecsPerItem(msecsPerItem)
+    {
+    }
+
+    QString name() const override { return QStringLiteral("SlowReader"); }
+
+    std::any readContent(const SyncFileItem &, const AnalysisContext &) const override
+    {
+        if (QThread::currentThread() == qApp->thread()) {
+            readsInGuiThread++;
+        }
+        reads++;
+        QThread::msleep(_msecsPerItem);
+        return true;
+    }
+
+    ThreatInfo analyze(const SyncFileItem &, const QVector<KillSwitchManager::Event> &, const AnalysisContext &context) override
+    {
+        if (QThread::currentThread() != qApp->thread()) {
+            analyzedElsewhere++;
+        }
+        if (!context.contentFor<bool>(this)) {
+            missingContent++;
+        }
+        return {};
+    }
+
+    mutable std::atomic_int reads{0};
+    mutable std::atomic_int readsInGuiThread{0};
+    std::atomic_int analyzedElsewhere{0};
+    std::atomic_int missingContent{0};
+
+private:
+    int _msecsPerItem;
 };
 
 struct Attack
@@ -328,6 +370,101 @@ private slots:
         QVERIFY(client.folder->syncOnce());
         QVERIFY(!client.manager->isTriggered());
         QCOMPARE(client.folder->currentLocalState(), client.folder->currentRemoteState());
+    }
+
+    // ==================== Large runs (#27) ====================
+
+    void filesAreReadOutsideTheGuiThread()
+    {
+        Client client;
+        const auto disk = std::make_shared<SlowReader>(20);
+        client.manager->registerDetector(disk);
+
+        // The interface is alive if its timers fire on time
+        qint64 longestGap = 0;
+        QElapsedTimer sinceTick;
+        QTimer tick;
+        tick.setInterval(5);
+        connect(&tick, &QTimer::timeout, this, [&] {
+            if (disk->reads > 0) {
+                longestGap = qMax(longestGap, sinceTick.elapsed());
+            }
+            sinceTick.restart();
+        });
+        sinceTick.start();
+        tick.start();
+
+        QVERIFY2(client.upload(), qPrintable(client.lastThreat()));
+
+        const int readTime = disk->reads * 20;
+        qInfo() << "reading took at least" << readTime << "ms, longest freeze:" << longestGap << "ms";
+        QVERIFY(readTime >= 600);
+        QCOMPARE(disk->readsInGuiThread.load(), 0);
+        QCOMPARE(disk->analyzedElsewhere.load(), 0);
+        QCOMPARE(disk->missingContent.load(), 0);
+        QVERIFY2(longestGap < readTime / 2, qPrintable(QStringLiteral("frozen for %1 ms").arg(longestGap)));
+    }
+
+    /// The user pauses, or quits, while the files are being read
+    void abortDuringTheAnalysis()
+    {
+        Client client;
+        const auto disk = std::make_shared<SlowReader>(20);
+        client.manager->registerDetector(disk);
+        SyncEngine &engine = client.folder->syncEngine();
+        QSignalSpy finished(&engine, &SyncEngine::finished);
+
+        client.folder->scheduleSync();
+        QTRY_VERIFY(disk->reads > 0);
+        QVERIFY(engine.isSyncRunning());
+        engine.abort();
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.at(0).at(0).toBool());
+        QVERIFY(!engine.isSyncRunning());
+
+        // The cancelled analysis must not resume the sync
+        QTest::qWait(300);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(client.writes, QStringList());
+        QVERIFY(disk->reads < client.box->files().size());
+
+        // The next sync works, and does the whole job
+        QVERIFY2(client.upload(), qPrintable(client.lastThreat()));
+    }
+
+    /// Tripped by something else, for example another folder, while files are being read
+    void triggerDuringTheAnalysis()
+    {
+        Client client;
+        const auto disk = std::make_shared<SlowReader>(20);
+        client.manager->registerDetector(disk);
+        QSignalSpy finished(&client.folder->syncEngine(), &SyncEngine::finished);
+        QSignalSpy errors(&client.folder->syncEngine(), &SyncEngine::syncError);
+
+        client.folder->scheduleSync();
+        QTRY_VERIFY(disk->reads > 0);
+        client.manager->trigger(QStringLiteral("elsewhere"));
+
+        QTest::qWait(300);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(errors.count(), 1);
+        QCOMPARE(client.writes, QStringList());
+    }
+
+    /// Deletions of one run count together, even if its analysis outlasts the window
+    void deletionsDoNotExpireDuringTheAnalysis()
+    {
+        Client client;
+        QVERIFY2(client.upload(), qPrintable(client.lastThreat()));
+        client.manager->setDeleteThreshold(10, 1); // A window of 1 second
+        client.manager->registerDetector(std::make_shared<SlowReader>(250));
+
+        for (const QString &file : firstVictims(*client.box, 12)) {
+            QVERIFY(client.box->remove(file));
+        }
+        QVERIFY(!client.folder->syncOnce());
+        QVERIFY(client.manager->isTriggered());
+        QCOMPARE(client.writes, QStringList());
     }
 
     // ==================== Normal use (section 7 of GUIDE-TEST-WINDOWS.md) ====================

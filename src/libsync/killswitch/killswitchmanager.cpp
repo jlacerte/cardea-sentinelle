@@ -17,6 +17,7 @@
 #include <QLoggingCategory>
 #include <QMutexLocker>
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace OCC {
@@ -225,6 +226,9 @@ bool KillSwitchManager::analyzeItem(const SyncFileItem &item, const AnalysisCont
         }
 
         threat.timestamp = QDateTime::currentDateTime();
+        if (m_threats.size() >= MaxThreats) {
+            m_threats.removeFirst(); // Keep the most recent ones
+        }
         m_threats.append(threat);
 
         qCWarning(lcKillSwitch) << "Threat detected by" << threat.detectorName
@@ -285,6 +289,30 @@ bool KillSwitchManager::analyzeBatch(const QVector<SyncFileItem> &items, const A
     }
 
     return isTriggered();
+}
+
+QVector<std::shared_ptr<const ThreatDetector>> KillSwitchManager::contentReaders() const
+{
+    QMutexLocker locker(&m_mutex);
+    QVector<std::shared_ptr<const ThreatDetector>> readers;
+    for (const auto &detector : m_detectors) {
+        if (detector->isEnabled()) {
+            readers.append(detector);
+        }
+    }
+    return readers;
+}
+
+void KillSwitchManager::beginAnalysisRun()
+{
+    QMutexLocker locker(&m_mutex);
+    ++m_analysisRuns;
+}
+
+void KillSwitchManager::endAnalysisRun()
+{
+    QMutexLocker locker(&m_mutex);
+    m_analysisRuns = qMax(0, m_analysisRuns - 1);
 }
 
 void KillSwitchManager::trigger(const QString &reason)
@@ -429,6 +457,10 @@ void KillSwitchManager::onWindowTimeout()
 {
     QMutexLocker locker(&m_mutex);
 
+    if (m_analysisRuns > 0) {
+        return; // See beginAnalysisRun()
+    }
+
     // Remove events older than the window
     QDateTime cutoff = QDateTime::currentDateTime().addSecs(-m_windowSeconds);
     m_recentEvents.erase(
@@ -499,10 +531,15 @@ void KillSwitchManager::recordAuditTrigger(const ThreatInfo &threat)
 
 void KillSwitchManager::recordEvent(const QString &eventType, const QString &path)
 {
+    // Unique in the process, so that a detector never takes the events of
+    // another manager for the ones it already counted.
+    static std::atomic<quint64> lastId{0};
+
     Event event;
     event.timestamp = QDateTime::currentDateTime();
     event.type = eventType;
     event.path = path;
+    event.id = ++lastId;
     m_recentEvents.append(event);
     if (eventType == QStringLiteral("DELETE")) {
         ++m_recentDeleteCount;

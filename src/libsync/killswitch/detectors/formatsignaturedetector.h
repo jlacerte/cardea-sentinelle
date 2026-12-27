@@ -112,6 +112,8 @@ public:
                        const QVector<struct KillSwitchManager::Event> &recentEvents,
                        const AnalysisContext &context) override;
 
+    std::any readContent(const SyncFileItem &item, const AnalysisContext &context) const override;
+
     /// Forget the mismatch hits counted in the window (KillSwitchManager::reset())
     void reset() override { m_recentHits.clear(); }
 

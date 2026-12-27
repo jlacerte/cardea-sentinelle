@@ -345,7 +345,7 @@ void PropagateItemJob::reportClientStatuses()
 PropagateItemJob *OwncloudPropagator::createJob(const SyncFileItemPtr &item)
 {
     // Kill Switch protection: every item was analyzed by the SyncEngine right
-    // after discovery (SyncEngine::handleKillSwitchAnalysis). Re-analyzing here
+    // after discovery (SyncEngine::startKillSwitchAnalysis). Re-analyzing here
     // would record each event twice and halve every threshold. Only make sure
     // nothing is propagated once the switch has been tripped.
     if (auto *killSwitch = KillSwitchManager::instance()) {

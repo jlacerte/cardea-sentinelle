@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "../eventcursor.h"
 #include "../threatdetector.h"
 #include <QRegularExpression>
 #include <QSet>
@@ -59,6 +60,8 @@ public:
                        const QVector<struct KillSwitchManager::Event> &recentEvents,
                        const AnalysisContext &context) override;
 
+    void reset() override { m_cursor.reset(); }
+
     // Configuration
     void setThreshold(int count) { m_threshold = count; }
     void addCustomExtension(const QString &extension);
@@ -110,9 +113,10 @@ private:
     void initializePatterns();
 
     /**
-     * @brief Count suspicious files in recent events
+     * @brief Add the events not seen yet to m_suspiciousCount and
+     * m_deletedPaths, or start over when old ones expired
      */
-    int countSuspiciousFiles(const QVector<struct KillSwitchManager::Event> &recentEvents) const;
+    void countEvents(const QVector<struct KillSwitchManager::Event> &recentEvents);
 
     /**
      * @brief Check if an event path (CREATE/MODIFY/RENAME target) is suspicious
@@ -130,10 +134,15 @@ private:
 
     /**
      * @brief Check whether the recent events contain a DELETE of the same
-     * path without its last extension ("X.ext" for "X.ext.SUFFIX")
+     * path without its last extension ("X.ext" for "X.ext.SUFFIX").
+     * Needs countEvents() first.
      */
-    static bool originalWasDeleted(const QString &relativePath,
-                                   const QVector<struct KillSwitchManager::Event> &recentEvents);
+    bool originalWasDeleted(const QString &relativePath) const;
+
+    // Running totals over the event window
+    int m_suspiciousCount = 0;
+    QSet<QString> m_deletedPaths;
+    EventCursor m_cursor;
 
     int m_threshold = 3; // Number of suspicious files to trigger alert
 

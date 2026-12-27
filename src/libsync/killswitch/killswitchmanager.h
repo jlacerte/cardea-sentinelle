@@ -9,11 +9,13 @@
 
 #include "owncloudlib.h"
 
+#include <QHash>
 #include <QObject>
 #include <QVector>
 #include <QTimer>
 #include <QDateTime>
 #include <QRecursiveMutex>
+#include <any>
 #include <memory>
 
 namespace OCC {
@@ -62,6 +64,9 @@ struct OWNCLOUDSYNC_EXPORT ThreatInfo {
     QDateTime timestamp;
 };
 
+/// What each detector read from one file, see ThreatDetector::readContent()
+using FileContentFindings = QHash<const ThreatDetector *, std::any>;
+
 /**
  * @brief Per-call context handed to the detectors
  *
@@ -73,6 +78,10 @@ struct OWNCLOUDSYNC_EXPORT AnalysisContext {
     /// Absolute path of the sync folder root (with or without trailing slash). May be empty in unit tests.
     QString localRootPath;
 
+    /// What the detectors already read from the item's file, off the GUI
+    /// thread. Null when nobody read it: the detectors then read it themselves.
+    const FileContentFindings *content = nullptr;
+
     /// Resolve a sync-relative path to an absolute local path. Returns the input unchanged when no root is known.
     QString localPath(const QString &relativePath) const
     {
@@ -83,6 +92,17 @@ struct OWNCLOUDSYNC_EXPORT AnalysisContext {
             return localRootPath + relativePath;
         }
         return localRootPath + QLatin1Char('/') + relativePath;
+    }
+
+    /// What this detector read from the item's file, or null when it has to read it now
+    template <typename T>
+    const T *contentFor(const ThreatDetector *detector) const
+    {
+        if (!content) {
+            return nullptr;
+        }
+        const auto it = content->constFind(detector);
+        return it == content->constEnd() ? nullptr : std::any_cast<T>(&it.value());
     }
 };
 
@@ -126,6 +146,7 @@ public:
         QDateTime timestamp;
         QString type;
         QString path;
+        quint64 id = 0; ///< Position in the event stream, see EventCursor. 0 when not recorded by a manager.
     };
 
     explicit KillSwitchManager(QObject *parent = nullptr);
@@ -234,6 +255,21 @@ public:
     bool analyzeBatch(const QVector<SyncFileItem> &items, const AnalysisContext &context = AnalysisContext());
 
     /**
+     * @brief The enabled detectors, for ThreatDetector::readContent() off the GUI thread
+     */
+    QVector<std::shared_ptr<const ThreatDetector>> contentReaders() const;
+
+    /**
+     * @brief Keep every event while the items of one sync run are analyzed
+     *
+     * Reading the files of a large run can take longer than the time window.
+     * The deletions of that run still belong together, so none may expire
+     * before its last item was analyzed. Every call needs an endAnalysisRun().
+     */
+    void beginAnalysisRun();
+    void endAnalysisRun();
+
+    /**
      * @brief Manually trigger the kill switch
      * @param reason The reason for triggering
      */
@@ -256,7 +292,7 @@ public:
     void reset();
 
     /**
-     * @brief Get the list of detected threats
+     * @brief Get the list of detected threats (the most recent 1000)
      */
     QVector<ThreatInfo> threats() const;
 
@@ -310,11 +346,13 @@ private:
 
     QVector<std::shared_ptr<ThreatDetector>> m_detectors;
     QVector<std::shared_ptr<SyncAction>> m_actions;
+    static constexpr int MaxThreats = 1000; ///< Audit mode never resets, so the list needs a bound
     QVector<ThreatInfo> m_threats;
 
     // Event tracking
     QVector<Event> m_recentEvents;
     int m_recentDeleteCount = 0; ///< DELETE events in m_recentEvents, kept so no item has to recount them
+    int m_analysisRuns = 0; ///< Open analysis runs; events do not expire meanwhile
     QTimer m_windowTimer;
     mutable QRecursiveMutex m_mutex;
 

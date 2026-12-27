@@ -856,11 +856,11 @@ void SyncEngine::slotDiscoveryFinished()
     emit transmissionProgress(*_progressInfo);
 
     // Nextcloud Sentinel - Check for threats before proceeding
-    if (handleKillSwitchAnalysis()) {
-        qCWarning(lcEngine) << "Kill Switch triggered - sync aborted";
-        return;
-    }
+    startKillSwitchAnalysis();
+}
 
+void SyncEngine::continueAfterKillSwitchAnalysis()
+{
     if (handleMassDeletion()) {
         return;
     }
@@ -959,6 +959,7 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
 
 void SyncEngine::finalize(bool success)
 {
+    cancelKillSwitchAnalysis();
     setSingleItemDiscoveryOptions({});
 
     qCInfo(lcEngine) << "Sync run took " << _stopWatch.addLapTime(QLatin1String("Sync Finished")) << "ms";
@@ -1178,11 +1179,12 @@ bool SyncEngine::handleMassDeletion()
 }
 
 // Nextcloud Sentinel - Kill Switch Analysis
-bool SyncEngine::handleKillSwitchAnalysis()
+void SyncEngine::startKillSwitchAnalysis()
 {
     auto *killSwitch = KillSwitchManager::instance();
     if (!killSwitch || !killSwitch->isEnabled()) {
-        return false;
+        continueAfterKillSwitchAnalysis();
+        return;
     }
 
     // If already triggered, block sync
@@ -1191,59 +1193,51 @@ bool SyncEngine::handleKillSwitchAnalysis()
         Q_EMIT syncError(tr("Sync blocked: Kill Switch protection is active. Please review the threat alerts."),
                          ErrorCategory::GenericError);
         finalize(false);
-        return true;
+        return;
     }
 
     qCInfo(lcEngine) << "Sentinel: Analyzing" << _syncItems.size() << "items for threats";
 
-    // Items carry sync-relative paths; detectors that read the file need the folder root.
-    const AnalysisContext context{_localPath};
-
-    // Analyze each sync item
-    int deleteCount = 0;
-    int modifyCount = 0;
-    int suspiciousCount = 0;
-
-    for (const auto &item : std::as_const(_syncItems)) {
-        // Track operations
-        if (item->_instruction == CSYNC_INSTRUCTION_REMOVE) {
-            deleteCount++;
-        } else if (item->_instruction == CSYNC_INSTRUCTION_SYNC ||
-                   item->_instruction == CSYNC_INSTRUCTION_CONFLICT) {
-            modifyCount++;
+    // The analysis opens every new or modified file, so it must not block the
+    // event loop. abort() and finalize() cancel it.
+    _killSwitchAnalysis = new KillSwitchAnalysisJob(killSwitch, _syncItems, _localPath, this);
+    connect(_killSwitchAnalysis, &KillSwitchAnalysisJob::finished, this, [this](bool blocked) {
+        cancelKillSwitchAnalysis();
+        if (blocked) {
+            reportKillSwitchTriggered();
+            finalize(false);
+            return;
         }
+        qCInfo(lcEngine) << "Sentinel: Analysis complete" << _stopWatch.addLapTime(QStringLiteral("Kill Switch Analysis Finished")) << "ms";
+        continueAfterKillSwitchAnalysis();
+    });
+    _killSwitchAnalysis->start();
+}
 
-        // Run through kill switch analysis
-        if (killSwitch->analyzeItem(*item, context)) {
-            suspiciousCount++;
-        }
-
-        // Check if kill switch was triggered during analysis
-        if (killSwitch->isTriggered()) {
-            qCCritical(lcEngine) << "Sentinel: KILL SWITCH TRIGGERED during analysis!";
-            Q_EMIT syncError(tr("Kill Switch triggered: Potential threat detected. Sync has been paused."),
-                             ErrorCategory::GenericError);
-            // The manager's syncPaused signal already reached slotKillSwitchTriggered,
-            // which aborted (and thereby finalized) this run. Do not finalize twice.
-            if (_syncRunning) {
-                finalize(false);
-            }
-            return true;
-        }
+void SyncEngine::cancelKillSwitchAnalysis()
+{
+    if (_killSwitchAnalysis) {
+        disconnect(_killSwitchAnalysis, nullptr, this, nullptr);
+        _killSwitchAnalysis->cancel();
+        _killSwitchAnalysis->deleteLater();
+        _killSwitchAnalysis.clear();
     }
+}
 
-    qCInfo(lcEngine) << "Sentinel: Analysis complete -"
-                     << "Deletes:" << deleteCount
-                     << "Modifies:" << modifyCount
-                     << "Suspicious:" << suspiciousCount
-                     << "Threat Level:" << static_cast<int>(killSwitch->currentThreatLevel());
-
-    return false;
+void SyncEngine::reportKillSwitchTriggered()
+{
+    qCCritical(lcEngine) << "Sentinel: KILL SWITCH TRIGGERED during analysis!";
+    Q_EMIT syncError(tr("Kill Switch triggered: Potential threat detected. Sync has been paused."),
+                     ErrorCategory::GenericError);
 }
 
 void SyncEngine::slotKillSwitchTriggered(const QString &reason)
 {
     qCCritical(lcEngine) << "Sentinel: KILL SWITCH TRIGGERED -" << reason;
+
+    if (_killSwitchAnalysis) {
+        reportKillSwitchTriggered();
+    }
 
     // Abort current sync if running
     if (_syncRunning) {

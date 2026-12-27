@@ -47,6 +47,8 @@ public:
                        const QVector<struct KillSwitchManager::Event> &recentEvents,
                        const AnalysisContext &context) override;
 
+    std::any readContent(const SyncFileItem &item, const AnalysisContext &context) const override;
+
     /// Forget the high-entropy hits counted in the window (KillSwitchManager::reset()).
     /// The entropy cache is kept: it describes the files, not the attack.
     void reset() override { m_recentHits.clear(); }
@@ -139,6 +141,8 @@ public:
     QPair<double, double> expectedEntropyRange(const QString &filePath) const;
 
 private:
+    /// Whether the content of this item is worth measuring
+    bool isContentRelevant(const SyncFileItem &item) const;
 
     double m_highThreshold = 7.9;       // Definitely encrypted
     double m_suspiciousThreshold = 7.5; // Suspicious

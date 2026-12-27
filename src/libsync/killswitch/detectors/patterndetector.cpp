@@ -397,8 +397,10 @@ ThreatInfo PatternDetector::analyze(const SyncFileItem &item,
     // Count suspicious files in the time window. The manager records the
     // current item's event before running the detectors, so it is normally
     // already in recentEvents; only add it when it is not (direct calls).
-    int suspiciousCount = countSuspiciousFiles(recentEvents);
-    const bool currentAlreadyRecorded = std::any_of(recentEvents.cbegin(), recentEvents.cend(),
+    countEvents(recentEvents);
+    int suspiciousCount = m_suspiciousCount;
+    // Backwards: the manager just added it at the end
+    const bool currentAlreadyRecorded = std::any_of(recentEvents.crbegin(), recentEvents.crend(),
         [&relativePath](const KillSwitchManager::Event &event) { return event.path == relativePath; });
     if (!currentAlreadyRecorded) {
         suspiciousCount++;
@@ -429,7 +431,7 @@ ThreatInfo PatternDetector::analyze(const SyncFileItem &item,
     // Corroboration: "X.ext.SUFFIX" appears while "X.ext" was just deleted.
     // Encrypt-to-new-file-then-delete-original is how most families work
     // when they do not rename in place, so escalate one level.
-    if (threat.level < ThreatLevel::Critical && originalWasDeleted(relativePath, recentEvents)) {
+    if (threat.level < ThreatLevel::Critical && originalWasDeleted(relativePath)) {
         threat.level = static_cast<ThreatLevel>(static_cast<int>(threat.level) + 1);
         threat.description += QStringLiteral(" (original file deleted)");
         qCWarning(lcPatternDetector) << "Original of" << relativePath
@@ -580,8 +582,7 @@ QString PatternDetector::renameAppendedSuspiciousExtension(const QString &from, 
     return QString();
 }
 
-bool PatternDetector::originalWasDeleted(const QString &relativePath,
-                                         const QVector<struct KillSwitchManager::Event> &recentEvents)
+bool PatternDetector::originalWasDeleted(const QString &relativePath) const
 {
     // "Documents/invoice.pdf.HLJkNskOq" -> "Documents/invoice.pdf"
     const int lastDot = relativePath.lastIndexOf(QLatin1Char('.'));
@@ -594,12 +595,7 @@ bool PatternDetector::originalWasDeleted(const QString &relativePath,
         return false;
     }
 
-    for (const auto &event : recentEvents) {
-        if (event.type == QStringLiteral("DELETE") && event.path == original) {
-            return true;
-        }
-    }
-    return false;
+    return m_deletedPaths.contains(original);
 }
 
 bool PatternDetector::isSuspiciousPath(const QString &path) const
@@ -611,19 +607,26 @@ bool PatternDetector::isSuspiciousPath(const QString &path) const
            isRansomNote(fileName);
 }
 
-int PatternDetector::countSuspiciousFiles(const QVector<struct KillSwitchManager::Event> &recentEvents) const
+void PatternDetector::countEvents(const QVector<struct KillSwitchManager::Event> &recentEvents)
 {
-    int count = 0;
-    for (const auto &event : recentEvents) {
-        if (event.type == QStringLiteral("CREATE") ||
+    const int firstNew = m_cursor.advance(recentEvents);
+    if (firstNew == 0) {
+        m_suspiciousCount = 0;
+        m_deletedPaths.clear();
+    }
+
+    for (int i = firstNew; i < recentEvents.size(); ++i) {
+        const auto &event = recentEvents.at(i);
+        if (event.type == QStringLiteral("DELETE")) {
+            m_deletedPaths.insert(event.path);
+        } else if (event.type == QStringLiteral("CREATE") ||
             event.type == QStringLiteral("MODIFY") ||
             event.type == QStringLiteral("RENAME")) {
             if (isSuspiciousPath(event.path)) {
-                count++;
+                m_suspiciousCount++;
             }
         }
     }
-    return count;
 }
 
 void PatternDetector::addCustomExtension(const QString &extension)
@@ -633,6 +636,7 @@ void PatternDetector::addCustomExtension(const QString &extension)
         ext.prepend(QLatin1Char('.'));
     }
     m_ransomwareExtensions.insert(ext);
+    m_cursor.reset(); // Earlier events may count now
     qCInfo(lcPatternDetector) << "Added custom extension:" << ext;
 }
 
@@ -641,6 +645,7 @@ void PatternDetector::addCustomPattern(const QString &pattern)
     QRegularExpression regex(pattern, QRegularExpression::CaseInsensitiveOption);
     if (regex.isValid()) {
         m_ransomNotePatterns.append(regex);
+        m_cursor.reset(); // Earlier events may count now
         qCInfo(lcPatternDetector) << "Added custom pattern:" << pattern;
     } else {
         qCWarning(lcPatternDetector) << "Invalid regex pattern:" << pattern;
