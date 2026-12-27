@@ -131,3 +131,9 @@ path = ["theme/white/error.svg", "theme/black/error.svg","theme/white/warning.sv
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2018-2025 Google LLC"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [".coderabbit.yaml", "CLICK-ME-FIRST.bat", "PUSH.bat", "SECURITY.md", "SENTINEL-BUILD-PLAN.md", "SENTINEL-JOURNAL.md", "SETUP-WINDOWS.ps1", "TRIGGER-CI.bat", "admin/win/scripts/WINDOWS-BUILD-GUIDE.md", "docs/CONTRIBUTOR-GUIDE.md", "docs/USER-GUIDE.md", "src/gui/killswitch/killswitchalertdialog.ui", "src/gui/killswitch/killswitchdashboard.ui", "src/gui/killswitch/killswitchsettings.ui", "src/gui/killswitch/threathistorydialog.ui", "status/*.md", "test/data/encrypted/*", "theme/*/shield.svg"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Justin Lacerte and Cardea contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
