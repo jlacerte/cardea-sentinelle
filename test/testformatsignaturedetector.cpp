@@ -31,6 +31,10 @@ class TestFormatSignatureDetector : public QObject
 private:
     QTemporaryDir _dir;
 
+    /// Seeded in init(): the detector is probabilistic (random bytes sometimes form a valid MP3 frame
+    /// or JPEG segment), so unseeded data made about one run in 300 fail.
+    static inline QRandomGenerator _random;
+
     // ---------- byte helpers ----------
 
     static QByteArray randomBytes(int size)
@@ -38,10 +42,10 @@ private:
         QByteArray data(size, Qt::Uninitialized);
         const int words = size / 4;
         if (words > 0) {
-            QRandomGenerator::global()->fillRange(reinterpret_cast<quint32 *>(data.data()), words);
+            _random.fillRange(reinterpret_cast<quint32 *>(data.data()), words);
         }
         for (int i = words * 4; i < size; i++) {
-            data[i] = static_cast<char>(QRandomGenerator::global()->bounded(256));
+            data[i] = static_cast<char>(_random.bounded(256));
         }
         return data;
     }
@@ -435,6 +439,11 @@ private:
     }
 
 private slots:
+    void init()
+    {
+        _random.seed(20260111);
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
