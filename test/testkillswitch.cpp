@@ -577,10 +577,10 @@ private slots:
         };
 
         // 4 times the items: 4 times the cost when linear, 16 when quadratic
-        const qint64 small = measure(1000);
-        const qint64 large = measure(4000);
-        const double growth = static_cast<double>(large) / static_cast<double>(small);
-        qInfo() << "1000 items:" << small / 1000000.0 << "ms, 4000 items:" << large / 1000000.0 << "ms, growth:" << growth;
+        const qint64 thousandItems = measure(1000);
+        const qint64 fourThousandItems = measure(4000);
+        const double growth = static_cast<double>(fourThousandItems) / static_cast<double>(thousandItems);
+        qInfo() << "1000 items:" << thousandItems / 1000000.0 << "ms, 4000 items:" << fourThousandItems / 1000000.0 << "ms, growth:" << growth;
         QVERIFY2(growth < 9.0, qPrintable(QStringLiteral("4 times the items cost %1 times more").arg(growth)));
     }
 
