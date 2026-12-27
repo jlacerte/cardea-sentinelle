@@ -18,9 +18,11 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(url: "https://github.com/nextcloud/NextcloudCapabilitiesKit.git", from: "2.4.0"),
-        // Pinned to the version in NextcloudIntegration's Package.resolved: later 7.x releases
-        // change signatures that RemoteInterface relies on.
+        // Both Nextcloud packages are pinned to the versions in NextcloudIntegration's
+        // Package.resolved. Later releases of NextcloudCapabilitiesKit reject capabilities without
+        // a server version, and later releases of NextcloudKit change signatures that
+        // RemoteInterface relies on.
+        .package(url: "https://github.com/nextcloud/NextcloudCapabilitiesKit.git", exact: "2.4.5"),
         .package(url: "https://github.com/nextcloud/NextcloudKit", exact: "7.2.3"),
         .package(url: "https://github.com/nicklockwood/SwiftFormat", from: "0.55.0"),
         .package(url: "https://github.com/realm/realm-swift.git", from: "20.0.1"),
