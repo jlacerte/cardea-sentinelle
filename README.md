@@ -241,8 +241,8 @@ One `KillSwitchManager` per process: every sync folder feeds the same event stre
 cd build && ctest -R "KillSwitch|FormatSignature|ThreatLogger" --output-on-failure
 ```
 
-**Test coverage:** 269 tests in five suites:
-- `KillSwitchTest` (141): manager, audit mode, each detector, false positives (README.txt, password databases, small deletion bursts), edge cases, renames, thread safety, real encrypted sample files (`test/data/encrypted/`)
+**Test coverage:** 270 tests in five suites:
+- `KillSwitchTest` (142): manager, audit mode, each detector, false positives (README.txt, password databases, small deletion bursts), edge cases, renames, thread safety, real encrypted sample files (`test/data/encrypted/`)
 - `FormatSignatureDetectorTest` (51): synthetic PNG/ZIP/PDF/JPEG/MP4/MP3/text files, header, tail, middle-chunk and tail-only corruption, decoys, motion photos, append-only ZIP updates
 - `KillSwitchScenariosTest` (26): full attack simulations and benign workloads against a sandbox of realistic files
 - `KillSwitchSyncEngineTest` (36): the attacks of `simulate-ransomware.py` and normal use through the real sync engine and a fake server, in Protect and Audit mode

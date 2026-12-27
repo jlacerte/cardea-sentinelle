@@ -2141,6 +2141,33 @@ private slots:
         QVERIFY2(result.description.contains(QStringLiteral("(limit: 5.0)")), qPrintable(result.description));
     }
 
+    void testManager_ExpiredAndResetDeletionsAreForgotten()
+    {
+        // No detector: only the manager's own deletion count decides
+        KillSwitchManager manager;
+        manager.setDeleteThreshold(10, 1);
+        const auto deleteFiles = [&manager](int count) {
+            for (int i = 0; i < count; ++i) {
+                SyncFileItem item;
+                item._instruction = CSYNC_INSTRUCTION_REMOVE;
+                item._file = QStringLiteral("file%1.txt").arg(i);
+                manager.analyzeItem(item);
+            }
+        };
+
+        deleteFiles(9);
+        QCOMPARE(manager.currentThreatLevel(), ThreatLevel::High);
+        QTest::qWait(2500); // The window (1 s) is pruned by a 1 s timer
+        deleteFiles(9);
+        QVERIFY(!manager.isTriggered());
+
+        manager.reset();
+        deleteFiles(9);
+        QVERIFY(!manager.isTriggered());
+        deleteFiles(1);
+        QVERIFY(manager.isTriggered());
+    }
+
     void testMassDelete_AffectedFilesUseLocalPaths()
     {
         MassDeleteDetector detector;

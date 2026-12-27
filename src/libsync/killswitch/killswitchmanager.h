@@ -314,6 +314,7 @@ private:
 
     // Event tracking
     QVector<Event> m_recentEvents;
+    int m_recentDeleteCount = 0; ///< DELETE events in m_recentEvents, kept so no item has to recount them
     QTimer m_windowTimer;
     mutable QRecursiveMutex m_mutex;
 

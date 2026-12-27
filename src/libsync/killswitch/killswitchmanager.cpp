@@ -341,6 +341,7 @@ void KillSwitchManager::reset()
     m_threatLevel = ThreatLevel::None;
     m_threats.clear();
     m_recentEvents.clear();
+    m_recentDeleteCount = 0;
     for (const auto &detector : std::as_const(m_detectors)) {
         detector->reset();
     }
@@ -434,17 +435,15 @@ void KillSwitchManager::onWindowTimeout()
         std::remove_if(m_recentEvents.begin(), m_recentEvents.end(),
                        [&cutoff](const Event &e) { return e.timestamp < cutoff; }),
         m_recentEvents.end());
+    m_recentDeleteCount = static_cast<int>(std::count_if(m_recentEvents.cbegin(), m_recentEvents.cend(),
+                                                         [](const Event &e) { return e.type == QStringLiteral("DELETE"); }));
 }
 
 void KillSwitchManager::evaluateThreatLevel()
 {
-    // Count recent deletions
-    int deleteCount = 0;
-    for (const auto &event : std::as_const(m_recentEvents)) {
-        if (event.type == QStringLiteral("DELETE")) {
-            deleteCount++;
-        }
-    }
+    // Runs for every item: counting the events here would make the analysis
+    // of a large first upload quadratic.
+    const int deleteCount = m_recentDeleteCount;
 
     ThreatLevel newLevel = ThreatLevel::None;
 
@@ -505,6 +504,9 @@ void KillSwitchManager::recordEvent(const QString &eventType, const QString &pat
     event.type = eventType;
     event.path = path;
     m_recentEvents.append(event);
+    if (eventType == QStringLiteral("DELETE")) {
+        ++m_recentDeleteCount;
+    }
 }
 
 } // namespace OCC
