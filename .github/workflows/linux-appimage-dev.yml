@@ -62,7 +62,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           name: nextclouddev-linux-x86_64
           path: appimage

@@ -30,11 +30,12 @@ fingerprint() {
 before=$(fingerprint)
 
 echo "== Version"
-QT_QPA_PLATFORM=offscreen timeout 60 "$APPIMAGE" --version
+# The AppImage only ships the xcb platform plugin, so even --version needs a display.
+timeout --kill-after=10 60 xvfb-run -a "$APPIMAGE" --version
 
 echo "== Start for 20 seconds"
 status=0
-timeout --signal=TERM 20 xvfb-run -a dbus-run-session -- "$APPIMAGE" --logfile "$HOME/client.log" || status=$?
+timeout --kill-after=10 20 xvfb-run -a dbus-run-session -- "$APPIMAGE" --logfile "$HOME/client.log" || status=$?
 tail -n 40 "$HOME/client.log" || true
 # 124: still running when timeout stopped it, which is what we want
 if [ "$status" -ne 124 ]; then

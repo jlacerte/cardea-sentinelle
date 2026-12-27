@@ -121,6 +121,7 @@ Le dossier de test et le client officiel ne sont pas touchés.
 | Symptôme | Solution |
 |---|---|
 | Message sur `fuse` ou `fusermount` | installer FUSE (`sudo apt install fuse3` ou l'équivalent), ou lancer avec `--appimage-extract-and-run` |
+| `Could not find the Qt platform plugin` | l'AppImage ne contient que le module X11 : sous Wayland il faut XWayland (présent par défaut presque partout), et lancer avec `QT_QPA_PLATFORM=xcb` devant la commande |
 | `Permission denied` | `chmod +x ~/Applications/nextclouddev.AppImage` |
 | Rien ne s'affiche | l'icône est peut-être dans la zone de notification ; GNOME la cache sans l'extension AppIndicator. Relancer la commande ouvre la fenêtre |
 | Le client se ferme aussitôt | lancer avec `--logfile ~/nextclouddev.log` et envoyer ce fichier |
