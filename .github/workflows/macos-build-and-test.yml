@@ -78,7 +78,8 @@ jobs:
     name: Run tests
     needs: build
     timeout-minutes: 60
-    runs-on: macos-15
+    # PushNotificationsTest cannot reach its local websocket server on the macos-15 runner
+    runs-on: macos-26
     steps:
       - name: Restore cached Craft directories containing the built client
         uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
