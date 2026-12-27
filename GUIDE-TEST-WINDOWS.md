@@ -167,10 +167,11 @@ L'étape `Test` ajoute les DLL de Qt et de Craft au `PATH`, puis lance
 
 | Suite | Tests | Contenu |
 |---|---|---|
-| `KillSwitchTest` | 137 | manager, mode audit, chaque détecteur, faux positifs, renommages, concurrence |
-| `FormatSignatureDetectorTest` | 50 | signatures de formats, chiffrement par blocs, parcours de structure, leurres |
+| `KillSwitchTest` | 141 | manager, mode audit, chaque détecteur, faux positifs, renommages, concurrence |
+| `FormatSignatureDetectorTest` | 51 | signatures de formats, chiffrement par blocs, parcours de structure, leurres |
 | `KillSwitchScenariosTest` | 26 | attaques complètes et usages normaux sur un bac à sable |
-| `ThreatLoggerTest` | 13 | journal JSON Lines, rotation, migration, export CSV |
+| `KillSwitchSyncEngineTest` | 36 | les 8 modes d'attaque et les usages normaux avec le vrai moteur de synchronisation et un faux serveur |
+| `ThreatLoggerTest` | 15 | journal JSON Lines, rotation, migration, export CSV |
 
 Le script échoue si un test échoue et liste les tests en cause. Comme les
 exécutables QtTest peuvent ne rien afficher sur la console Windows, il relance

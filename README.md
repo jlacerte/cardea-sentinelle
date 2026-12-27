@@ -241,11 +241,12 @@ One `KillSwitchManager` per process: every sync folder feeds the same event stre
 cd build && ctest -R "KillSwitch|FormatSignature|ThreatLogger" --output-on-failure
 ```
 
-**Test coverage:** 226 tests in four suites:
-- `KillSwitchTest` (137): manager, audit mode, each detector, false positives (README.txt, password databases, small deletion bursts), edge cases, renames, thread safety, real encrypted sample files (`test/data/encrypted/`)
-- `FormatSignatureDetectorTest` (50): synthetic PNG/ZIP/PDF/JPEG/MP4/MP3/text files, header, tail, middle-chunk and tail-only corruption, decoys, motion photos, append-only ZIP updates
+**Test coverage:** 269 tests in five suites:
+- `KillSwitchTest` (141): manager, audit mode, each detector, false positives (README.txt, password databases, small deletion bursts), edge cases, renames, thread safety, real encrypted sample files (`test/data/encrypted/`)
+- `FormatSignatureDetectorTest` (51): synthetic PNG/ZIP/PDF/JPEG/MP4/MP3/text files, header, tail, middle-chunk and tail-only corruption, decoys, motion photos, append-only ZIP updates
 - `KillSwitchScenariosTest` (26): full attack simulations and benign workloads against a sandbox of realistic files
-- `ThreatLoggerTest` (13): JSON Lines log, rotation, migration, CSV export
+- `KillSwitchSyncEngineTest` (36): the attacks of `simulate-ransomware.py` and normal use through the real sync engine and a fake server, in Protect and Audit mode
+- `ThreatLoggerTest` (15): JSON Lines log, rotation, migration, CSV export
 
 On Windows, [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md) walks through the whole loop (update, build, test, run, simulate) with `admin\win\scripts\test-sentinel.ps1`.
 
