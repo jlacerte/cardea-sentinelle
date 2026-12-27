@@ -115,6 +115,8 @@ APPIMAGE=$(ls *.AppImage)
 ./"${APPIMAGE}" --appimage-extract
 rm ./"${APPIMAGE}"
 rm ./squashfs-root/usr/lib/libglib-2.0.so.0
+# --appimage-extract creates the folders with mode 0700, which appimagetool now refuses
+chmod -R a+rX ./squashfs-root
 LD_LIBRARY_PATH="$PWD/appimagetool-squashfs-root/usr/lib":$LD_LIBRARY_PATH PATH="$PWD/appimagetool-squashfs-root/usr/bin":$PATH appimagetool -n ./squashfs-root "${APPIMAGE}"
 
 #move AppImage
