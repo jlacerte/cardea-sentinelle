@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud Sentinel Project
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Ready-to-run Linux test client. Unlike the AppImage of linux-appimage.yml it is
+# built with NEXTCLOUD_DEV=ON: own executable name, own configuration folder and
+# own single-instance lock, so it never picks up the accounts of the official client.
+name: Linux Sentinel Dev AppImage
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-appimage-dev-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Dev AppImage
+    runs-on: ubuntu-latest
+    container: ghcr.io/nextcloud/continuous-integration-client-appimage-qt6:client-appimage-el8-6.8.3-1
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          fetch-depth: 1
+
+      # BUILD_UPDATER=OFF: the update server only knows the official client, and
+      # following its notifications would replace this one.
+      - name: Configure, compile and package
+        id: build-appimage
+        env:
+          PR_ID: ${{ github.event.number }}
+          NEXTCLOUD_DEV: 'ON'
+          EXECUTABLE_NAME: nextclouddev
+          BUILD_UPDATER: 'OFF'
+          QT_BASE_DIR: /opt/qt
+          OPENSSL_ROOT_DIR: /usr/local/lib64
+        run: |
+          BUILDNR=${GITHUB_RUN_ID} VERSION_SUFFIX=${GITHUB_HEAD_REF:-master} DESKTOP_CLIENT_ROOT=$(pwd) /bin/bash ./admin/linux/build-appimage.sh
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: nextclouddev-linux-x86_64
+          path: ${{ steps.build-appimage.outputs.APPIMAGE_NAME }}
+          if-no-files-found: error
+          compression-level: 0 # squashfs is already compressed
+
+  smoke-test:
+    name: Start Dev AppImage
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: nextclouddev-linux-x86_64
+          path: appimage
+
+      - name: Install what a desktop already has
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb dbus fuse3 libegl1 libgl1 libopengl0 libfontconfig1 libxkbcommon-x11-0 libasound2t64
+
+      - name: Start it next to an official configuration
+        run: ./admin/linux/smoke-test-appimage.sh appimage/*.AppImage
