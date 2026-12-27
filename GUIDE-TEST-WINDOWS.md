@@ -10,6 +10,10 @@ compiler la variante de test, lancer les tests unitaires, démarrer le client de
 test à côté de votre client Nextcloud habituel, et simuler des attaques
 ransomware dans un dossier bac à sable.
 
+Il n'existe pas encore d'installateur ni de client Windows prêt à lancer : la CI
+Windows ne publie que des résultats de tests (issue #18), donc il faut compiler.
+Sous Linux, un client prêt à lancer existe : voir `GUIDE-INSTALL-LINUX.md`.
+
 Un script fait chaque étape avec vérification d'erreur et journal :
 `admin\win\scripts\test-sentinel.ps1`. Les commandes manuelles équivalentes sont
 données à chaque fois, pour comprendre ce qui se passe ou dépanner.
@@ -74,46 +78,85 @@ le `PATH` soit à jour. Le détail de chaque étape est dans
 
 ## 2. Récupérer ou mettre à jour le dépôt
 
+### Quelle branche essayer ?
+
+| Situation | Branche |
+|---|---|
+| La PR #32 n'est pas encore fusionnée | `claude/project-thread-130j4z` (elle contient aussi tout le contenu de la #26) |
+| La #32 est fusionnée dans la #26, qui est encore ouverte | `claude/hopeful-goldberg-7iu995` |
+| La #26 est fusionnée | `master` |
+
+Les exemples ci-dessous utilisent la première ligne ; remplacez le nom de la
+branche selon votre situation.
+
+### Vous avez déjà un dépôt : mise à jour et essai
+
+C'est le parcours court pour un poste où Craft et le client ont déjà été
+installés une fois. Rien n'est à réinstaller. Quittez d'abord
+`nextclouddev.exe` (icône de la barre des tâches), puis ouvrez un
+**« Developer PowerShell for VS 2022 »** :
+
+```powershell
+cd D:\nextcloud\nextcloud-sentinel        # votre dossier existant, gardez son nom
+
+# 1. Le dépôt GitHub s'appelle maintenant cardea-sentinelle (une seule fois)
+git remote set-url origin https://github.com/jlacerte/cardea-sentinelle.git
+
+# 2. Aucune modification locale ne doit apparaître
+git status
+
+# 3. Passer sur la branche à essayer et prendre la dernière version
+git fetch origin claude/project-thread-130j4z
+git checkout claude/project-thread-130j4z
+git merge --ff-only origin/claude/project-thread-130j4z
+
+# 4. Compiler et tester, puis démarrer
+.\admin\win\scripts\test-sentinel.ps1 -Build -Test
+.\admin\win\scripts\test-sentinel.ps1 -Run
+```
+
+Le compte de test et le dossier de test déjà configurés sont conservés : ils
+sont dans `%APPDATA%\NextcloudDev`, pas dans le dépôt. Ne renommez pas et ne
+déplacez pas le dossier du dépôt, car le cache CMake contient des chemins absolus.
+
+Si `git status` montre des modifications, validez-les (`git commit`) ou mettez-les
+de côté (`git stash`) avant de continuer. Si la compilation échoue avec une erreur
+de cache CMake, relancez avec `-Build -Clean`.
+
 ### Première fois : cloner
+
+Faites d'abord la section 1. Craft s'installe avec un script du dépôt, donc
+clonez avant de lancer `install-craft.ps1`.
 
 ```powershell
 cd D:\nextcloud            # ou le dossier de votre choix
-git clone https://github.com/jlacerte/nextcloud-sentinel.git
-cd nextcloud-sentinel
-git checkout claude/hopeful-goldberg-7iu995
+git clone https://github.com/jlacerte/cardea-sentinelle.git
+cd cardea-sentinelle
+git checkout claude/project-thread-130j4z
 ```
 
-### Ensuite : mettre à jour avec le script
-
-Ouvrez un **« Developer PowerShell for VS 2022 »** (menu Démarrer), puis :
+### Les fois suivantes : mettre à jour avec le script
 
 ```powershell
-cd D:\nextcloud\nextcloud-sentinel
 .\admin\win\scripts\test-sentinel.ps1 -Update
+.\admin\win\scripts\test-sentinel.ps1 -Build -Test
 ```
+
+Lancez bien **deux commandes séparées**. Si la mise à jour modifie le script
+lui-même, `-All` ou `-Update -Build -Test` termine avec l'ancienne version, déjà
+chargée en mémoire.
 
 Ce que fait l'étape `Update` :
 
 - refuse de continuer si vous avez des modifications locales non validées
   (elle les liste ; validez-les avec `git commit`, mettez-les de côté avec
   `git stash`, ou annulez-les avec `git checkout -- <fichier>`) ;
-- `git fetch origin <branche>` avec trois tentatives en cas de panne réseau ;
-- bascule sur la branche si vous n'y êtes pas ;
+- `git fetch` avec trois tentatives en cas de panne réseau ;
+- met à jour **la branche courante** ; pour changer de branche, ajoutez
+  `-Branch <nom>`, par exemple `-Update -Branch master` ;
 - avance en « fast-forward » seulement ; si votre branche locale a divergé, elle
   s'arrête et vous explique comment la réaligner (`git reset --hard
   origin/<branche>`, qui jette vos commits locaux : à vous de décider).
-
-Équivalent manuel :
-
-```powershell
-git status                               # doit être propre
-git fetch origin claude/hopeful-goldberg-7iu995
-git checkout claude/hopeful-goldberg-7iu995
-git merge --ff-only origin/claude/hopeful-goldberg-7iu995
-git log -1 --oneline                     # le dernier commit attendu
-```
-
-Pour travailler sur une autre branche : `-Branch master` (ou n'importe quel nom).
 
 ---
 
@@ -148,11 +191,10 @@ cd admin\win\scripts
 
 ### Si la compilation échoue
 
-Les deux fichiers qui n'ont pas pu être compilés par Claude dans son
-environnement (pas de Qt 6.8 ni de KF6) sont `src\gui\killswitch\sentinelcontroller.cpp`
-et `src\gui\application.cpp`. Si l'erreur vient de là, copiez les lignes en rouge
-et le fichier de journal (voir section 8) et renvoyez-les : c'est une correction
-rapide.
+La branche compile dans la CI Windows et dans la CI Linux, donc une erreur vient
+le plus souvent du poste (Craft incomplet, deux Qt mélangés, cache CMake
+périmé). Essayez `-Build -Clean`, puis `install-craft.ps1 -Verify`. Si l'erreur
+reste, copiez les lignes en rouge et le journal (voir section 8).
 
 ---
 
@@ -196,7 +238,7 @@ ctest -R "KillSwitch|FormatSignature|ThreatLogger" --output-on-failure -C Releas
 ```
 
 L'étape `Run` démarre `nextclouddev.exe` avec le bon `PATH` et vérifie qu'il
-est toujours en vie trois secondes plus tard (un plantage immédiat signifie
+est toujours en vie pendant dix secondes (un plantage immédiat signifie
 presque toujours une DLL manquante). Votre client Nextcloud habituel peut
 rester ouvert.
 
@@ -319,6 +361,20 @@ dans l'historique de la page Kill Switch, c'est normal. Si quelque chose
 déclenche, notez le message exact du dialogue : il nomme le détecteur et la
 règle.
 
+### Ce qui reste à essayer pour la PR #26
+
+Le mode `header` a été validé sur un vrai serveur le 15 octobre 2026. Il reste à
+cocher :
+
+- [ ] `rename`, `inplace`, `chunked`, `delete-recreate`, `notes` : pause,
+      aucun fichier chiffré sur le serveur ;
+- [ ] `mass-delete` : pause à la 10e suppression (les 9 premières passent, c'est
+      le seuil par défaut, issue #12) ;
+- [ ] **Paramètres > Kill Switch**, mode Audit : une attaque est inscrite dans
+      l'historique mais la synchronisation continue, donc les fichiers du bac à
+      sable **sont** envoyés ; revenez ensuite en mode protection ;
+- [ ] les usages normaux de la liste ci-dessus : aucun déclenchement.
+
 ---
 
 ## 8. Dépannage
@@ -332,7 +388,7 @@ les lignes en rouge, suffisent pour diagnostiquer à distance.
 | `Refusing to update over local changes` | fichiers modifiés localement | `git stash` (ou commit), relancer |
 | `has diverged from origin` | commits locaux absents du serveur | `git push`, ou `git reset --hard origin/<branche>` si vous les abandonnez |
 | `git fetch` échoue trois fois | réseau, proxy, branche supprimée | vérifier l'accès à github.com |
-| `No KDE Craft prefix and no Qt 6.8 found` | Craft pas installé, ou racine non standard | `install-craft.ps1`, ou `SENTINEL_CRAFT_ROOT` vers votre racine |
+| `No KDE Craft prefix and no Qt 6.8 found` (compilation) ou `no standalone Qt found` (exécution) | Craft pas installé, ou racine non standard | `install-craft.ps1`, ou `SENTINEL_CRAFT_ROOT` vers votre racine |
 | `Could not find SVG_CONVERTER` à la configuration CMake | Inkscape absent | `winget install --id Inkscape.Inkscape -e`, nouvelle fenêtre PowerShell |
 | ctest dit « Passed » mais la sortie des tests est vide | les exécutables QtTest n'écrivent pas sur la console Windows (cause en cours d'analyse) | `test-sentinel.ps1 -Test` relance chaque suite avec `-o fichier,txt` et affiche les totaux ; les rapports sont dans `logs\` |
 | `Visual Studio 2022 with C++ workload not found` | Build Tools absents ou sans C++ | réinstaller avec le workload « Desktop development with C++ » |
@@ -343,7 +399,7 @@ les lignes en rouge, suffisent pour diagnostiquer à distance.
 | `No test matched` | build configuré sans tests | relancer `-Build` (le script active `BUILD_TESTING`) |
 | `REFUSED: ... sentinel-sandbox` | mauvais chemin passé au simulateur | le dossier doit s'appeler `sentinel-sandbox` |
 | Le client ne détecte rien | fichiers pas encore synchronisés avant l'attaque, ou Kill Switch désactivé | attendre l'icône verte après `seed` ; vérifier Paramètres > Kill Switch |
-| Erreurs de compilation dans `sentinelcontroller.cpp` / `application.cpp` | fichiers non compilés par Claude | envoyer les lignes d'erreur |
+| Erreur de compilation après une mise à jour | cache CMake périmé, ou vraie erreur | `-Build -Clean` ; si elle reste, envoyer les lignes d'erreur |
 
 ---
 
@@ -352,7 +408,8 @@ les lignes en rouge, suffisent pour diagnostiquer à distance.
 ```powershell
 # Developer PowerShell for VS 2022, dans le dossier du dépôt
 .\admin\win\scripts\test-sentinel.ps1 -All                 # mise à jour + compilation + tests
-.\admin\win\scripts\test-sentinel.ps1 -Update              # seulement git
+.\admin\win\scripts\test-sentinel.ps1 -Update              # seulement git, branche courante
+.\admin\win\scripts\test-sentinel.ps1 -Update -Branch master   # changer de branche
 .\admin\win\scripts\test-sentinel.ps1 -Build [-Clean]      # seulement compiler (variante Dev)
 .\admin\win\scripts\test-sentinel.ps1 -Test                # seulement ctest
 .\admin\win\scripts\test-sentinel.ps1 -Run                 # démarrer nextclouddev.exe

@@ -7,8 +7,8 @@
 # Nextcloud Sentinel Edition
 
 [![Status: Prototype](https://img.shields.io/badge/Status-Prototype-yellow.svg)](#project-status)
-[![CI - Windows](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/windows-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/windows-sentinel-ci.yml)
-[![CI - Linux](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/linux-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/linux-sentinel-ci.yml)
+[![CI - Windows](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/windows-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/windows-sentinel-ci.yml)
+[![CI - Linux](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/linux-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/linux-sentinel-ci.yml)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
 [![CodeRabbit](https://img.shields.io/badge/CodeRabbit-AI%20Review-orange)](https://coderabbit.ai)
 [![Website](https://img.shields.io/badge/Website-nxtcloud.ca-blue)](https://nxtcloud.ca)
@@ -168,14 +168,19 @@ Dependencies (Qt 6, ECM, KF6, QtKeychain, OpenSSL, SQLite) all come from KDE Cra
 
 ```bash
 # Clone the repository
-git clone https://github.com/jlacerte/nextcloud-sentinel.git
-cd nextcloud-sentinel
+git clone https://github.com/jlacerte/cardea-sentinelle.git
+cd cardea-sentinelle
 
-# Run the setup script
-.\CLICK-ME-FIRST.bat
+# Install the dependencies (once, 20 to 60 minutes), then build and test
+.\admin\win\scripts\install-craft.ps1
+.\admin\win\scripts\test-sentinel.ps1 -Build -Test
 ```
 
-#### Linux (Docker)
+#### Linux (AppImage, no build needed)
+
+The `Linux Sentinel Dev AppImage` workflow publishes a ready-to-run test client that keeps its own configuration folder and never touches the official client. See [GUIDE-INSTALL-LINUX.md](GUIDE-INSTALL-LINUX.md).
+
+#### Linux (build in Docker)
 
 The Linux CI builds inside the upstream `continuous-integration-client-qt6` container; see `.github/workflows/linux-sentinel-ci.yml` for the exact CMake invocation (Qt 6.8, ECM, KF6).
 
