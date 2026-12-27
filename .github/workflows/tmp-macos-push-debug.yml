@@ -21,28 +21,65 @@ jobs:
             ${{ github.workspace }}/craft-clone
             ${{ github.workspace }}/macos-clang-arm64
           key: macOS-craft-build-26d954203c17ab06a24fa8e194c8bfcf8b438a10-False
-      - name: Network state
+      - name: Probe
         run: |
           set +e
-          env | grep -i proxy; scutil --proxy; cat /etc/hosts
-          sudo lsof -nP -iTCP:12345
-          python3 - <<'P'
-          import socket,threading
-          print(socket.getaddrinfo('localhost',12345,type=socket.SOCK_STREAM))
-          s=socket.socket(); s.bind(('127.0.0.1',12345)); s.listen()
-          for h in ('127.0.0.1','localhost','::1'):
-              try:
-                  c=socket.create_connection((h,12345),3); print(h,'ok',c.getpeername())
-              except Exception as e: print(h,e)
-          P
-      - name: Run the test with logs
-        run: |
-          set +e
-          cd macos-clang-arm64/build/nextcloud-client/work/build
-          t=$(find . -name 'PushNotificationsTest' -type f | head -1); echo "$t"
-          ctest -N -V -R PushNotificationsTest | tail -20
-          export QT_LOGGING_RULES="*=true;qt.network.monitor=false" QT_FORCE_STDERR_LOGGING=1
-          "$t" -v2 testSetup_correctCredentials_authenticateAndEmitReady > /tmp/o 2>&1 &
-          sleep 2; sudo lsof -nP -iTCP:12345; wait; head -c 60000 /tmp/o
-          otool -L "$t" | head -40
-          log show --last 1m --predicate 'eventMessage CONTAINS "12345" OR process CONTAINS "PushNotif"' 2>/dev/null | head -80
+          C=$PWD/macos-clang-arm64; mkdir -p /tmp/p; cd /tmp/p
+          cat > ip.c <<'E'
+          #include <sys/socket.h>
+          #include <netinet/in.h>
+          #include <arpa/inet.h>
+          #include <errno.h>
+          #include <stdio.h>
+          static int my_connect(int fd,const struct sockaddr*a,socklen_t l){
+            int r=connect(fd,a,l); int e=errno; char b[99]="?"; int port=0;
+            if(a->sa_family==AF_INET){inet_ntop(AF_INET,&((struct sockaddr_in*)a)->sin_addr,b,99);port=ntohs(((struct sockaddr_in*)a)->sin_port);}
+            if(a->sa_family==AF_INET6){inet_ntop(AF_INET6,&((struct sockaddr_in6*)a)->sin6_addr,b,99);port=ntohs(((struct sockaddr_in6*)a)->sin6_port);}
+            if(port) fprintf(stderr,"IP connect fd=%d %s:%d r=%d errno=%d\n",fd,b,port,r,r?e:0);
+            errno=e; return r;}
+          __attribute__((used,section("__DATA,__interpose"))) static struct{const void*n,*o;} i1={(void*)my_connect,(void*)connect};
+          E
+          clang -arch arm64 -dynamiclib ip.c -o ip.dylib
+          cat > w.cpp <<'E'
+          #include <QtCore/QCoreApplication>
+          #include <QtCore/QTimer>
+          #include <QtCore/QUrl>
+          #include <QtNetwork/QHostInfo>
+          #include <QtNetwork/QTcpSocket>
+          #include <QtNetwork/QTcpServer>
+          #include <QtNetwork/QNetworkProxy>
+          #include <QtWebSockets/QWebSocket>
+          #include <QtWebSockets/QWebSocketServer>
+          int main(int c,char**v){ QCoreApplication a(c,v);
+            QWebSocketServer s("x",QWebSocketServer::NonSecureMode); qInfo()<<"listen"<<s.listen(QHostAddress::LocalHost,12345);
+            QObject::connect(&s,&QWebSocketServer::newConnection,[&]{qInfo()<<"server: new connection";});
+            qInfo()<<QHostInfo::fromName("localhost").addresses()<<QNetworkProxy::applicationProxy().type();
+            for(QString h:{"localhost","127.0.0.1"}){
+              auto t=new QTcpSocket(&a); QObject::connect(t,&QTcpSocket::connected,[=]{qInfo()<<h<<"tcp ok"<<t->peerAddress();});
+              QObject::connect(t,&QTcpSocket::errorOccurred,[=](auto e){qInfo()<<h<<"tcp err"<<e<<t->errorString();}); t->connectToHost(h,12345);
+              auto w=new QWebSocket(QString(),QWebSocketProtocol::VersionLatest,&a); QObject::connect(w,&QWebSocket::connected,[=]{qInfo()<<h<<"ws ok";});
+              QObject::connect(w,&QWebSocket::errorOccurred,[=](auto e){qInfo()<<h<<"ws err"<<e<<w->errorString();}); w->open(QUrl("ws://"+h+":12345"));}
+            QTimer::singleShot(4000,&a,&QCoreApplication::quit); return a.exec();}
+          E
+          L=$C/lib; ls -d $L/QtWebSockets* $L/QtNetwork*
+          for x in 16.3 default; do
+            [ $x = 16.3 ] && export DEVELOPER_DIR=/Applications/Xcode_16.3.app/Contents/Developer || unset DEVELOPER_DIR
+            echo "=== probe $x"; xcrun clang++ --version | head -1
+            xcrun clang++ -std=c++17 -arch arm64 -F$L $(for m in Core Network WebSockets; do echo -I$L/Qt$m.framework/Headers -framework Qt$m; done) -Wl,-rpath,$L w.cpp -o w_$x 2>&1 | tail -20
+            DYLD_INSERT_LIBRARIES=/tmp/p/ip.dylib ./w_$x 2>&1 | head -60
+          done
+          cd $C/build/nextcloud-client/work/build
+          t=$(find . -name PushNotificationsTest -type f | head -1)
+          echo "=== test"; codesign -dv "$t" 2>&1 | head -8
+          DYLD_INSERT_LIBRARIES=/tmp/p/ip.dylib "$t" testSetup_correctCredentials_authenticateAndEmitReady 2>&1 | head -80
+          echo "=== backtrace"; cat > /tmp/p/l <<'E'
+          breakpoint set -r PushNotifications::onWebSocketError
+          breakpoint set -r PushNotifications::openWebSocket
+          breakpoint set -r PushNotifications::closeWebSocket
+          breakpoint set -r PushNotifications::onWebSocketConnected
+          breakpoint command add 1 2 3 4 -o "register read x0 x1" -o "bt 14" -o "continue"
+          run
+          quit
+          E
+          sudo DevToolsSecurity -enable
+          (sudo lldb -b -s /tmp/p/l -- "$t" testSetup_correctCredentials_authenticateAndEmitReady & p=$!; sleep 90; sudo kill $p 2>/dev/null) 2>&1 | head -250
