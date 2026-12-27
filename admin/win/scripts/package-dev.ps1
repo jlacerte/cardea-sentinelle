@@ -31,6 +31,16 @@ if (-not $OutputDir) { $OutputDir = Join-Path $RepoDir "nextclouddev-windows-x64
 
 function Write-Step { param([string]$Message) Write-Host "[*] $Message" -ForegroundColor Green }
 
+# Where Qt was built to keep its files, rather than a guess at the Craft layout
+function Get-QtFolder {
+    param([string]$Property)
+    $qtpaths = Get-ChildItem "$Prefix\bin\*" -Include "qtpaths6.exe", "qtpaths.exe", "qmake6.exe", "qmake.exe" | Select-Object -First 1
+    if (-not $qtpaths) { throw "No qtpaths or qmake in $Prefix\bin" }
+    $folder = & $qtpaths.FullName -query $Property
+    if (-not $folder -or -not (Test-Path $folder)) { throw "$Property is '$folder', which does not exist" }
+    return $folder
+}
+
 if (-not (Test-Path "$BuildDir\bin\nextclouddev.exe")) { throw "Not built yet: $BuildDir\bin\nextclouddev.exe. Run .\test-sentinel.ps1 -Build first." }
 if (-not (Test-Path "$Prefix\bin\Qt6Core.dll")) { throw "Craft prefix not found: $Prefix. Run .\install-craft.ps1, or set SENTINEL_CRAFT_ROOT." }
 if (Test-Path $OutputDir) { throw "$OutputDir already exists. Remove it or pass another -OutputDir." }
@@ -49,7 +59,7 @@ Write-Step "Client"
 # Named one by one: the build's bin folder also holds the tests. The virtual files
 # plugins and shell extensions stay out on purpose: they register the same class
 # ids as the official client and would take over its Explorer integration.
-foreach ($name in @("nextclouddev.exe", "nextcloudsync.dll", "nextcloud_csync.dll", "sync-exclude.lst")) {
+foreach ($name in @("nextclouddev.exe", "nextclouddevsync.dll", "nextclouddev_csync.dll", "sync-exclude.lst")) {
     Copy-Item "$BuildDir\bin\$name" $bin
 }
 $translations = Get-ChildItem $BuildDir -Recurse -Filter "client_*.qm"
@@ -58,19 +68,19 @@ New-Item -ItemType Directory -Path "$bin\i18n" | Out-Null
 $translations | Copy-Item -Destination "$bin\i18n" -Force
 
 Write-Step "Qt plugins, QML modules, translations and WebEngine files"
-foreach ($folder in @("plugins", "qml", "translations")) {
-    if (-not (Test-Path "$Prefix\$folder")) { throw "$Prefix\$folder not found" }
-    Copy-Item "$Prefix\$folder" $OutputDir -Recurse
+foreach ($pair in @(@("plugins", "QT_INSTALL_PLUGINS"), @("qml", "QT_INSTALL_QML"), @("translations", "QT_INSTALL_TRANSLATIONS"))) {
+    Copy-Item (Get-QtFolder $pair[1]) "$OutputDir\$($pair[0])" -Recurse
 }
 foreach ($folder in @("plugins\designer", "plugins\qmltooling", "plugins\sqldrivers\qsqlmysql.dll", "plugins\sqldrivers\qsqlpsql.dll", "plugins\sqldrivers\qsqlodbc.dll")) {
     if (Test-Path "$OutputDir\$folder") { Remove-Item "$OutputDir\$folder" -Recurse }
 }
 Get-ChildItem $OutputDir -Recurse -Include *.pdb, *.lib | Remove-Item
-foreach ($name in @("QtWebEngineProcess.exe", "icudtl.dat", "qtwebengine_resources.pak")) {
-    if (-not (Test-Path "$Prefix\bin\$name")) { throw "$Prefix\bin\$name not found" }
-    Copy-Item "$Prefix\bin\$name" $bin
+# Craft keeps these in bin\, a standard Qt in resources\
+Get-ChildItem "$Prefix\bin\*", "$Prefix\resources\*" -Include "QtWebEngineProcess.exe", "qtwebengine_*.pak", "icudtl.dat", "v8_context_snapshot*.bin" -ErrorAction SilentlyContinue |
+    Copy-Item -Destination $bin -Force
+foreach ($name in @("QtWebEngineProcess.exe", "qtwebengine_resources.pak")) {
+    if (-not (Test-Path "$bin\$name")) { throw "$name not found under $Prefix" }
 }
-Get-ChildItem "$Prefix\bin\*" -Include "qtwebengine_*.pak", "v8_context_snapshot*.bin" | Copy-Item -Destination $bin -Force
 # Qt from Craft has the prefix of the build machine compiled in
 Set-Content -Path "$bin\qt.conf" -Encoding ASCII -Value @(
     "[Paths]", "Prefix = ..", "Binaries = bin", "Data = bin", "LibraryExecutables = bin",
