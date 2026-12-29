@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud Sentinel Project
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Ready-to-run Windows test client (NextcloudDev identity: own executable name,
+# configuration folder and single-instance lock). It is built and tested with
+# test-sentinel.ps1, so this also checks the commands of GUIDE-TEST-WINDOWS.md.
+name: Windows Sentinel Dev Package
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - 'theme/**'
+      - 'admin/win/scripts/**'
+      - 'CMakeLists.txt'
+      - 'NEXTCLOUD.cmake'
+      - 'craftmaster.ini'
+      - '.github/workflows/windows-dev-package.yml'
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-dev-package-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # install-craft.ps1, compile-sentinel.ps1 and package-dev.ps1 look for the prefix here
+  SENTINEL_CRAFT_ROOT: ${{ github.workspace }}
+
+jobs:
+  build:
+    name: Build Dev package
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # Same key and paths as windows-sentinel-ci.yml, which fills this cache
+      - name: Restore Craft dependencies
+        id: cache-craft
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ${{ github.workspace }}\CraftMaster
+            ${{ github.workspace }}\windows-msvc2022_64-cl
+          key: craft-deps-v2-${{ runner.os }}-${{ hashFiles('craftmaster.ini') }}
+
+      - name: Install Craft dependencies
+        if: steps.cache-craft.outputs.cache-hit != 'true'
+        shell: powershell
+        run: .\admin\win\scripts\install-craft.ps1
+
+      - name: Install Inkscape and Ninja
+        shell: powershell
+        run: |
+          choco install inkscape -y --no-progress
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+
+      - name: Build and test like the guide
+        shell: powershell
+        run: .\admin\win\scripts\test-sentinel.ps1 -Build -Test
+
+      - name: Collect the package
+        shell: powershell
+        run: .\admin\win\scripts\package-dev.ps1 -OutputDir "$env:RUNNER_TEMP\nextclouddev"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v6
+        with:
+          name: nextclouddev-windows-x64
+          path: ${{ runner.temp }}\nextclouddev
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: nextclouddev-windows-logs
+          path: logs\
+          retention-days: 7
+
+  smoke-test:
+    name: Start Dev package
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: nextclouddev-windows-x64
+          path: ${{ runner.temp }}\nextclouddev
+
+      - name: Start it next to an official configuration
+        shell: powershell
+        run: .\admin\win\scripts\smoke-test-package.ps1 -PackageDir "$env:RUNNER_TEMP\nextclouddev"
+
+      - name: Run the simulator that ships with it
+        shell: powershell
+        run: |
+          $s = "$env:RUNNER_TEMP\sentinel-sandbox"
+          New-Item -ItemType Directory $s | Out-Null
+          foreach ($a in @(@("seed"), @("attack", "--mode", "header"), @("reset"))) {
+            python -I "$env:RUNNER_TEMP\nextclouddev\simulate-ransomware.py" @a $s --yes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
