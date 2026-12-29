@@ -225,17 +225,7 @@ bool KillSwitchManager::analyzeItem(const SyncFileItem &item, const AnalysisCont
             continue;
         }
 
-        threat.timestamp = QDateTime::currentDateTime();
-        if (m_threats.size() >= MaxThreats) {
-            m_threats.removeFirst(); // Keep the most recent ones
-        }
-        m_threats.append(threat);
-
-        qCWarning(lcKillSwitch) << "Threat detected by" << threat.detectorName
-                                << "- Level:" << static_cast<int>(threat.level)
-                                << "- " << threat.description;
-
-        emit threatDetected(threat);
+        recordThreat(threat);
 
         // Track highest threat level found
         if (threat.level > highestThreat.level) {
@@ -313,6 +303,23 @@ void KillSwitchManager::endAnalysisRun()
 {
     QMutexLocker locker(&m_mutex);
     m_analysisRuns = qMax(0, m_analysisRuns - 1);
+}
+
+bool KillSwitchManager::reportThreat(ThreatInfo threat)
+{
+    if (!m_enabled || threat.level == ThreatLevel::None) {
+        return false;
+    }
+
+    QMutexLocker locker(&m_mutex);
+    if (m_triggered) {
+        return true;
+    }
+    recordThreat(threat);
+    if (threat.level >= ThreatLevel::High) {
+        trigger(threat);
+    }
+    return m_triggered;
 }
 
 void KillSwitchManager::trigger(const QString &reason)
@@ -441,6 +448,19 @@ void KillSwitchManager::removeCanaryFile(const QString &filename)
     qCInfo(lcKillSwitch) << "Removed canary file:" << filename;
 }
 
+void KillSwitchManager::setAutoCanaries(bool enabled)
+{
+    QMutexLocker locker(&m_mutex);
+    m_autoCanaries = enabled;
+    qCInfo(lcKillSwitch) << "Automatic canary files" << (enabled ? "enabled" : "disabled");
+}
+
+bool KillSwitchManager::autoCanaries() const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_autoCanaries;
+}
+
 void KillSwitchManager::setAutoBackup(bool enabled)
 {
     QMutexLocker locker(&m_mutex);
@@ -510,6 +530,22 @@ void KillSwitchManager::executeActions(const ThreatInfo &threat)
         qCInfo(lcKillSwitch) << "Executing action:" << action->name();
         action->execute(threat);
     }
+}
+
+void KillSwitchManager::recordThreat(ThreatInfo &threat)
+{
+    // Caller holds m_mutex.
+    threat.timestamp = QDateTime::currentDateTime();
+    if (m_threats.size() >= MaxThreats) {
+        m_threats.removeFirst(); // Keep the most recent ones
+    }
+    m_threats.append(threat);
+
+    qCWarning(lcKillSwitch) << "Threat detected by" << threat.detectorName
+                            << "- Level:" << static_cast<int>(threat.level)
+                            << "- " << threat.description;
+
+    emit threatDetected(threat);
 }
 
 void KillSwitchManager::recordAuditTrigger(const ThreatInfo &threat)

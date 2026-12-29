@@ -107,7 +107,8 @@ When suspicious activity is detected (mass deletions, file encryption patterns, 
 | **Format Signature Check** | A `.jpg`, `.pdf`, `.docx`, `.zip`, `.mp4`... that no longer starts with its own signature, or whose structural tail (ZIP directory, PDF `%%EOF`, PNG `IEND`) is gone, has been encrypted in place |
 | **Entropy Analysis** | Text-like files that became random, and bursts of random-looking files of unknown type |
 | **Mass Delete Detection** | Too many deletions in a short time window |
-| **Canary Files** | Honeypot files that must never change: any modification, rename or deletion trips the switch |
+| **Emptied File Detection** | Existing files cut down to 0 bytes: the 5th one within the time window trips the switch |
+| **Canary Files** | Honeypot files that must never change: any modification, rename or deletion trips the switch. The client creates its own, hidden and never sent to the server; you can add more by name |
 | **Sync Pause** | All sync folders are paused and an alert is raised; the pause survives a client restart until you reset it |
 | **Backup Action** | Copies the files named by the triggering threat (useful for deletions coming from the server; local files that were already encrypted are recovered from the server's versions) |
 
@@ -126,6 +127,7 @@ Measured by `test/testkillswitchscenarios.cpp` with the five detectors and defau
 | Tail-only damage on .jpg / .mp4 (no trailer) | Paused by the 3rd file |
 | Delete + recreate as `.locked` | Paused on the 1st file |
 | Ransom note dropped | Paused immediately |
+| Files emptied to 0 bytes, names unchanged (Anubis, wipe mode) | Paused at the 5th file |
 | Canary file touched | Paused immediately |
 | Mass deletion | Paused at the 10th file (default threshold) |
 
@@ -218,9 +220,11 @@ src/libsync/killswitch/
 ├── killswitchmanager.cpp    # Main orchestrator
 ├── threatdetector.h         # Detector interface
 ├── threatlogger.cpp         # Threat history
+├── canaryfiles.cpp          # Creates and checks the automatic canary files
 ├── detectors/
 │   ├── patterndetector          # Extensions, random suffixes, ransom notes
 │   ├── canarydetector           # Honeypot monitoring
+│   ├── emptiedfiledetector     # Files cut down to 0 bytes
 │   ├── massdeletedetector       # Volume-based detection
 │   ├── formatsignaturedetector  # Magic bytes + structural tail checks
 │   └── entropydetector          # Entropy analysis

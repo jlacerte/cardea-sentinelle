@@ -22,6 +22,7 @@ class SyncFileItem;
  * - MassDeleteDetector: Detects bulk deletions (rm -rf accidents, ransomware cleanup)
  * - EntropyDetector: Detects encrypted files via Shannon entropy analysis
  * - CanaryDetector: Detects modifications to honeypot/canary files
+ * - EmptiedFileDetector: Detects existing files cut down to 0 bytes
  * - PatternDetector: Detects ransomware extensions (.locked, .encrypted, ransom notes)
  *
  * analyze() is called from the sync thread, one item at a time, and does not

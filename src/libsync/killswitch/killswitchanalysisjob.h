@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "canaryfiles.h"
 #include "killswitchmanager.h"
 #include "syncfileitem.h"
 
@@ -39,6 +40,14 @@ public:
     KillSwitchAnalysisJob(KillSwitchManager *manager, const SyncFileItemVector &items, const QString &localPath, QObject *parent = nullptr);
     ~KillSwitchAnalysisJob() override;
 
+    /**
+     * @brief Check the trap files of the folder before anything else
+     * @param rootWasComplete see CanaryFiles::check()
+     * @param forgive Replace damaged canaries without an alarm: the user has
+     *        just reset the Kill Switch, and knows about them
+     */
+    void enableCanaries(bool rootWasComplete, bool forgive);
+
     void start();
 
     /// Stop. finished() is not emitted anymore.
@@ -46,12 +55,20 @@ public:
 
 signals:
     /**
+     * @brief The trap files were checked, and nothing blocks the sync
+     * @param rootComplete see CanaryFiles::Report
+     */
+    void canariesChecked(bool rootComplete);
+
+    /**
      * @brief Every item was analyzed, or the analysis stopped early
      * @param blocked true if the sync must not go on
      */
     void finished(bool blocked);
 
 private:
+    void checkCanaries();
+    void canariesRead(const CanaryFiles::Report &report);
     void readNextFiles();
     void analyzeReadItems();
     void finish(bool blocked);
@@ -64,6 +81,11 @@ private:
 
     QFutureWatcher<QVector<FileContentFindings>> _watcher;
     QVector<FileContentFindings> _findings; ///< For the items from _batchStart on
+    QFutureWatcher<CanaryFiles::Report> _canaryWatcher;
+    bool _useCanaries = false;
+    bool _rootCanariesWereComplete = false;
+    bool _forgiveCanaries = false;
+
     int _batchStart = 0;
     int _next = 0; ///< First item not analyzed yet
 

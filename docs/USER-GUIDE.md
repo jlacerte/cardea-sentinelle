@@ -15,12 +15,13 @@ Kill Switch is an anti-ransomware protection system built into Nextcloud Sentine
 
 ## How It Works
 
-Kill Switch uses four detection methods:
+Kill Switch uses several detection methods, among them:
 
 | Detector | What it detects | Speed |
 |----------|-----------------|-------|
 | **PatternDetector** | Ransomware file extensions (.locked, .encrypted, etc.) and ransom notes | Fastest |
-| **CanaryDetector** | Modifications to trap files you place in folders | Fast |
+| **CanaryDetector** | Modifications to trap files, created automatically or placed by you | Fast |
+| **EmptiedFileDetector** | Existing files cut down to 0 bytes (5 within the time window) | Fastest |
 | **MassDeleteDetector** | Bulk file deletions exceeding thresholds | Fast |
 | **EntropyDetector** | Files with unusually high randomness (encrypted data) | Slower |
 
@@ -109,7 +110,21 @@ These file types naturally have high entropy:
 
 Canary files are "trap" files that should never be modified. If ransomware encrypts them, Kill Switch triggers immediately.
 
-### Setting Up Canary Files
+### Automatic Canary Files
+
+The client creates hidden files whose name starts with
+`.cardea-sentinelle-ne-pas-modifier`: two at the root of each sync folder and
+one in each of its direct subfolders (the first 100, except Git repositories).
+
+- They stay on your computer: they are never sent to the server, to your other
+  devices or to people you share a folder with.
+- They are checked at the start of each synchronization. A modified or renamed
+  one, or one missing from the root, pauses the sync.
+- If you changed or deleted one yourself, click **Reset**: it is created again.
+- To get rid of them, clear **Create trap files automatically** in
+  **Settings > Kill Switch**. They are removed at the next synchronization.
+
+### Adding Your Own
 
 1. Create a small text file named `_canary.txt` or `.canary`
 2. Place it in important folders you want to protect

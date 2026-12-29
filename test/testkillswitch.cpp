@@ -18,6 +18,7 @@
 #include "libsync/killswitch/detectors/massdeletedetector.h"
 #include "libsync/killswitch/detectors/entropydetector.h"
 #include "libsync/killswitch/detectors/canarydetector.h"
+#include "libsync/killswitch/detectors/emptiedfiledetector.h"
 #include "libsync/killswitch/detectors/patterndetector.h"
 #include "libsync/killswitch/actions/backupaction.h"
 #include "libsync/syncfileitem.h"
@@ -2565,6 +2566,65 @@ private slots:
 
         // Verify cache size is still at max
         QVERIFY(detector.cacheSize() <= 3);
+    }
+
+    // ==================== Emptied files ====================
+
+    void testEmptiedFiles()
+    {
+        QTemporaryDir dir;
+        AnalysisContext context;
+        context.localRootPath = dir.path();
+        EmptiedFileDetector detector;
+
+        const auto emptied = [&](const QString &name) {
+            SyncFileItem item;
+            item._instruction = CSYNC_INSTRUCTION_SYNC;
+            item._direction = SyncFileItem::Up;
+            item._type = ItemTypeFile;
+            item._file = name;
+            item._size = 0;
+            item._previousSize = 1000;
+            return item;
+        };
+        const auto level = [&](const SyncFileItem &item, const QVector<KillSwitchManager::Event> &events = {}) {
+            return detector.analyze(item, events, context).level;
+        };
+
+        // The same file again and again is one file
+        for (int i = 0; i < 20; ++i) {
+            QCOMPARE(level(emptied(QStringLiteral("a.docx"))), ThreatLevel::None);
+        }
+        QCOMPARE(level(emptied(QStringLiteral("b.docx"))), ThreatLevel::None);
+        QCOMPARE(level(emptied(QStringLiteral("c.docx"))), ThreatLevel::Medium);
+        QCOMPARE(level(emptied(QStringLiteral("d.docx"))), ThreatLevel::Medium);
+
+        // None of these is a wiped file
+        auto item = emptied(QStringLiteral("e.docx"));
+        item._previousSize = 0;
+        QCOMPARE(level(item), ThreatLevel::None);
+        item = emptied(QStringLiteral("e.docx"));
+        item._size = 1;
+        QCOMPARE(level(item), ThreatLevel::None);
+        item = emptied(QStringLiteral("e.docx"));
+        item._direction = SyncFileItem::Down;
+        QCOMPARE(level(item), ThreatLevel::None);
+        item = emptied(QStringLiteral("e.docx"));
+        item._instruction = CSYNC_INSTRUCTION_NEW;
+        QCOMPARE(level(item), ThreatLevel::None);
+        QCOMPARE(level(emptied(QStringLiteral("e.log"))), ThreatLevel::None);
+        // Saved in two steps, and filled again by now
+        writeRandomFile(dir.filePath(QStringLiteral("saved.docx")), 10);
+        QCOMPARE(level(emptied(QStringLiteral("saved.docx"))), ThreatLevel::None);
+
+        const ThreatInfo fifth = detector.analyze(emptied(QStringLiteral("e.docx")), {}, context);
+        QCOMPARE(fifth.level, ThreatLevel::High);
+        QCOMPARE(fifth.affectedFiles.size(), 5);
+
+        // Files emptied before the oldest event of the window do not count
+        KillSwitchManager::Event event;
+        event.timestamp = QDateTime::currentDateTime().addSecs(1);
+        QCOMPARE(level(emptied(QStringLiteral("f.docx")), {event}), ThreatLevel::None);
     }
 
     void testTimeWindow_Expiration()

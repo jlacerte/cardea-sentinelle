@@ -349,6 +349,7 @@ private:
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
     QSharedPointer<OwncloudPropagator> _propagator;
     QPointer<KillSwitchAnalysisJob> _killSwitchAnalysis; ///< Set while the analysis runs
+    bool _killSwitchWasReset = false; ///< Since the last check of the canary files
 
     QSet<QString> _bulkUploadBlackList;
 
@@ -382,6 +383,7 @@ private:
     // Nextcloud Sentinel - Kill Switch threat analysis. The sync goes on in
     // continueAfterKillSwitchAnalysis(), or ends there if it is blocked.
     void startKillSwitchAnalysis();
+    void removeCanaries();
     void continueAfterKillSwitchAnalysis();
     void cancelKillSwitchAnalysis();
     void reportKillSwitchTriggered();

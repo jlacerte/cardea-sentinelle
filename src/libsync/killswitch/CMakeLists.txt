@@ -8,6 +8,8 @@ set(KILLSWITCH_SOURCES
     killswitchmanager.h
     killswitchanalysisjob.cpp
     killswitchanalysisjob.h
+    canaryfiles.cpp
+    canaryfiles.h
     eventcursor.h
     threatdetector.h
     threatlogger.cpp
@@ -20,6 +22,8 @@ set(KILLSWITCH_SOURCES
     detectors/entropydetector.h
     detectors/canarydetector.cpp
     detectors/canarydetector.h
+    detectors/emptiedfiledetector.cpp
+    detectors/emptiedfiledetector.h
     detectors/patterndetector.cpp
     detectors/patterndetector.h
     detectors/formatsignaturedetector.cpp

@@ -43,6 +43,7 @@
 #include "libsync/killswitch/detectors/massdeletedetector.h"
 #include "libsync/killswitch/detectors/entropydetector.h"
 #include "libsync/killswitch/detectors/canarydetector.h"
+#include "libsync/killswitch/detectors/emptiedfiledetector.h"
 #include "libsync/killswitch/detectors/patterndetector.h"
 #include "libsync/killswitch/detectors/formatsignaturedetector.h"
 #include "libsync/killswitch/threatlogger.h"
@@ -516,6 +517,8 @@ void Application::setupAccountsAndFolders()
     killSwitch->registerDetector(std::make_shared<PatternDetector>());
     killSwitch->registerDetector(std::make_shared<CanaryDetector>());
     killSwitch->registerDetector(std::make_shared<MassDeleteDetector>());
+    // Size comparison only
+    killSwitch->registerDetector(std::make_shared<EmptiedFileDetector>());
     // 5. FormatSignatureDetector - reads the first 4 KB and the tail of the file
     killSwitch->registerDetector(std::make_shared<FormatSignatureDetector>());
     killSwitch->registerDetector(std::make_shared<EntropyDetector>());
@@ -621,13 +624,14 @@ void Application::setupAccountsAndFolders()
                                        settings->value(QStringLiteral("timeWindow"), 60).toInt());
         killSwitch->setEntropyThreshold(settings->value(QStringLiteral("entropyThreshold"), 7.5).toDouble());
         killSwitch->setAutoBackup(settings->value(QStringLiteral("autoBackup"), true).toBool());
+        killSwitch->setAutoCanaries(settings->value(QStringLiteral("autoCanaries"), true).toBool());
         const QStringList canaryFiles = settings->value(QStringLiteral("canaryFiles")).toStringList();
         for (const QString &canaryFile : canaryFiles) {
             killSwitch->addCanaryFile(canaryFile);
         }
     }
 
-    qCInfo(lcApplication) << "Kill Switch protection initialized with 5 detectors, backup action, and notifications";
+    qCInfo(lcApplication) << "Kill Switch protection initialized with 6 detectors, backup action, and notifications";
 
     ConfigFile configFile;
     configFile.setMigrationPhase(ConfigFile::MigrationPhase::SetupUsers);

@@ -309,6 +309,19 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="autoCanariesCheckBox">
+        <property name="text">
+         <string>Create trap files automatically (hidden, never sent to the server)</string>
+        </property>
+        <property name="toolTip">
+         <string>Puts hidden files in each sync folder and its direct subfolders. If one of them changes, synchronization is paused. Turning this off removes them at the next synchronization.</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QListWidget" name="canaryListWidget">
         <property name="maximumSize">
          <size>
