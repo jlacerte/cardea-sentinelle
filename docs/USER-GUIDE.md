@@ -166,7 +166,7 @@ A suspicious file is **not synchronized**. Everything else keeps syncing, and
 nothing is deleted: your file stays where it is, or on the server. It is listed
 in **Settings > Kill Switch > Malware Scanner**.
 
-- If you trust it, select it and click **This File Is Safe...**. If its content
+- If you trust it, select it and click **This File Is Safe…**. If its content
   changes later, it is checked again.
 - To only be told about suspicious files, clear **Do not synchronize suspicious
   files**.
@@ -186,7 +186,7 @@ sent anywhere. Clear **Also recognize known malware** to turn this off.
 
 To start with everything MalwareBazaar knows, download its complete list of
 hashes from the [export page](https://bazaar.abuse.ch/export/) and click
-**Import List...**.
+**Import List…**.
 
 ---
 
