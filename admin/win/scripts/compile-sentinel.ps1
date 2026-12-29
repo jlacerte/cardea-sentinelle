@@ -333,7 +333,7 @@ function Invoke-Configure {
             "-DCMAKE_INSTALL_PREFIX=$Script:InstallDir",
             "-DCMAKE_PREFIX_PATH=$prefixPath",
             "-DBUILD_TESTING=ON",
-            "-DBUILD_UPDATER=ON",
+            "-DBUILD_UPDATER=$(if ($Dev) { 'OFF' } else { 'ON' })", # the updater would replace the Dev variant with the official client
             "-DWITH_CRASHREPORTER=OFF"
         )
 

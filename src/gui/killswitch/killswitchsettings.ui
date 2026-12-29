@@ -336,7 +336,7 @@
         <item>
          <widget class="QPushButton" name="addCanaryButton">
           <property name="text">
-           <string>Add...</string>
+           <string>Add …</string>
           </property>
          </widget>
         </item>
@@ -514,7 +514,7 @@
         <item>
          <widget class="QPushButton" name="viewHistoryButton">
           <property name="text">
-           <string>View Full History...</string>
+           <string>View Full History …</string>
           </property>
          </widget>
         </item>

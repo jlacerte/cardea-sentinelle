@@ -580,7 +580,7 @@ void Application::setupAccountsAndFolders()
         const int extra = files.size() - 5;
         if (extra > 0) {
             files = files.mid(0, 5);
-            files << tr("... and %n more", "", extra);
+            files << tr("… and %n more", "", extra);
         }
 
         QString message = tr("%1\nDetector: %2\nFiles: %3")
