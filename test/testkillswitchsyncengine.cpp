@@ -33,6 +33,7 @@
 #include "libsync/killswitch/killswitchmanager.h"
 #include "libsync/killswitch/detectors/canarydetector.h"
 #include "libsync/killswitch/canaryfiles.h"
+#include "libsync/killswitch/detectors/base64detector.h"
 #include "libsync/killswitch/detectors/emptiedfiledetector.h"
 #include "libsync/killswitch/detectors/entropydetector.h"
 #include "libsync/killswitch/detectors/formatsignaturedetector.h"
@@ -56,6 +57,7 @@ public:
         manager->registerDetector(std::make_shared<CanaryDetector>());
         manager->registerDetector(std::make_shared<MassDeleteDetector>());
         manager->registerDetector(std::make_shared<EmptiedFileDetector>());
+        manager->registerDetector(std::make_shared<Base64Detector>());
         manager->registerDetector(std::make_shared<FormatSignatureDetector>());
         manager->registerDetector(std::make_shared<EntropyDetector>());
         manager->setDeleteThreshold(10, 60);
@@ -221,6 +223,9 @@ QHash<QString, Attack> attacks()
     const auto dropNote = [](Sandbox &box, const QString &file) {
         return box.write(file, textDocument(2 * KB, QStringLiteral("Your files have been encrypted")));
     };
+    const auto encryptAsBase64 = [](Sandbox &box, const QString &file) {
+        return box.write(file, randomBytes(static_cast<int>(box.size(file) / 4 * 3)).toBase64());
+    };
     const auto emptyFile = [](Sandbox &box, const QString &file) {
         return box.write(file, QByteArray());
     };
@@ -231,6 +236,7 @@ QHash<QString, Attack> attacks()
     QHash<QString, Attack> result;
     result.insert(QStringLiteral("rename"), {tenVictims, encryptAndRename, 0});
     result.insert(QStringLiteral("inplace"), {tenVictims, encryptInPlace, 0});
+    result.insert(QStringLiteral("base64"), {tenVictims, encryptAsBase64, 0});
     result.insert(QStringLiteral("header"), {tenVictims, encryptHeader, 0});
     result.insert(QStringLiteral("chunked"), {largeFiles, encryptChunks, 0});
     result.insert(QStringLiteral("delete-recreate"), {tenVictims, recreateLocked, 0});
@@ -460,7 +466,7 @@ private slots:
         } else {
             QVERIFY(QFile::remove(path));
         }
-        // The attack no other detector sees: base64 in a text file
+        // Not enough for an alarm on its own: base64 in one text file
         QVERIFY(client.box->write(QStringLiteral("Notes/todo.txt"), randomBytes(20 * KB).toBase64()));
 
         QSignalSpy finished(&client.folder->syncEngine(), &SyncEngine::finished);

@@ -24,6 +24,8 @@ set(KILLSWITCH_SOURCES
     detectors/canarydetector.h
     detectors/emptiedfiledetector.cpp
     detectors/emptiedfiledetector.h
+    detectors/base64detector.cpp
+    detectors/base64detector.h
     detectors/patterndetector.cpp
     detectors/patterndetector.h
     detectors/formatsignaturedetector.cpp

@@ -6,7 +6,7 @@
  */
 
 /*
- * These tests drive the complete Kill Switch (manager + the five detectors
+ * These tests drive the complete Kill Switch (manager + the detectors
  * registered in the same order as src/gui/application.cpp) against a small
  * on-disk "sandbox" of realistic files. Every attack scenario mutates the
  * files exactly as a real ransomware family would (see the research notes
@@ -27,6 +27,7 @@
 
 #include "killswitchsandbox.h"
 #include "libsync/killswitch/killswitchmanager.h"
+#include "libsync/killswitch/detectors/base64detector.h"
 #include "libsync/killswitch/detectors/patterndetector.h"
 #include "libsync/killswitch/detectors/canarydetector.h"
 #include "libsync/killswitch/detectors/massdeletedetector.h"
@@ -70,7 +71,10 @@ SyncFileItem fileItem(const QString &relativePath, SyncInstructions instruction)
 
 SyncFileItem modifiedItem(const QString &relativePath)
 {
-    return fileItem(relativePath, CSYNC_INSTRUCTION_SYNC);
+    SyncFileItem item = fileItem(relativePath, CSYNC_INSTRUCTION_SYNC);
+    item._size = 1000;
+    item._previousSize = 1000;
+    return item;
 }
 
 SyncFileItem newItem(const QString &relativePath)
@@ -101,6 +105,7 @@ struct Harness
         manager->registerDetector(std::make_shared<PatternDetector>());
         manager->registerDetector(std::make_shared<CanaryDetector>());
         manager->registerDetector(std::make_shared<MassDeleteDetector>());
+        manager->registerDetector(std::make_shared<Base64Detector>());
         manager->registerDetector(std::make_shared<FormatSignatureDetector>());
         manager->registerDetector(std::make_shared<EntropyDetector>());
         // Config defaults as applied by the application
@@ -348,6 +353,33 @@ private slots:
         recordAttack(QStringLiteral("2 in-place full encryption, same names (SYNC)"), index, items.size(), 1, harness);
         QVERIFY2(index >= 0, "In-place full encryption was not detected");
         QVERIFY2(index == 0, qPrintable(QStringLiteral("expected trigger on the 1st file, got %1").arg(index + 1)));
+    }
+
+    // 2b. The encrypted content is written as base64, names unchanged
+    void attackBase64()
+    {
+        Sandbox box;
+        QVERIFY(box.isValid());
+        Harness harness(box.root());
+
+        QStringList texts = box.withSuffix({QStringLiteral("txt"), QStringLiteral("md"), QStringLiteral("csv")});
+        texts.removeAll(QStringLiteral("_canary.txt"));
+        QVERIFY(texts.size() >= 5);
+        for (const QString &victim : std::as_const(texts)) {
+            QVERIFY(box.write(victim, randomBytes(20 * KB).toBase64()));
+        }
+        const QVector<SyncFileItem> items = modifiedItems(texts);
+
+        const int index = harness.feed(items);
+        recordAttack(QStringLiteral("2b base64 content in text files, same names (SYNC)"), index, items.size(), 1, harness);
+        QCOMPARE(index, 4);
+
+        const QString document = box.withSuffix({QStringLiteral("docx")}).constFirst();
+        QVERIFY(box.write(document, randomBytes(20 * KB).toBase64()));
+        Harness second(box.root());
+        const int documentIndex = second.feed({modifiedItem(document)});
+        recordAttack(QStringLiteral("2b base64 content in a .docx, same name (SYNC)"), documentIndex, 1, 1, second);
+        QCOMPARE(documentIndex, 0);
     }
 
     // 3. LockBit 2.0 style: only the first 4 KB of each file are encrypted
