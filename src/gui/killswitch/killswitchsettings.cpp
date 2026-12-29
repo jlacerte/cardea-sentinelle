@@ -23,7 +23,9 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMessageBox>
+#include <QFileDialog>
 #include <QInputDialog>
+#include <QLineEdit>
 #include <QDateTime>
 #include <QLoggingCategory>
 
@@ -94,6 +96,19 @@ void KillSwitchSettings::setupConnections()
     connect(_ui->heldFilesListWidget, &QListWidget::itemSelectionChanged, this, [this] {
         _ui->allowFileButton->setEnabled(!_ui->heldFilesListWidget->selectedItems().isEmpty());
     });
+    connect(_ui->importMalwareListButton, &QPushButton::clicked,
+            this, &KillSwitchSettings::slotImportMalwareList);
+    if (auto *controller = MalwareScanController::instance()) {
+        auto *updater = &controller->databaseUpdater();
+        connect(_ui->malwareDatabaseCheckBox, &QCheckBox::toggled, updater, [this, updater](bool enabled) {
+            updater->setEnabled(enabled);
+            updateMalwareDatabase();
+        });
+        connect(_ui->malwareKeyLineEdit, &QLineEdit::editingFinished, updater, [this, updater] {
+            updater->setAuthKey(_ui->malwareKeyLineEdit->text());
+        });
+        connect(updater, &MalwareDatabaseUpdater::databaseChanged, this, &KillSwitchSettings::updateMalwareDatabase);
+    }
     if (auto *scanner = MalwareScanner::instance()) {
         // Queued: reading the list can itself change it
         connect(scanner, &MalwareScanner::heldFilesChanged,
@@ -153,6 +168,12 @@ void KillSwitchSettings::loadSettings()
         _ui->holdFilesCheckBox->setChecked(scanner->holdsFiles());
         _ui->holdFilesCheckBox->setEnabled(scanner->isEnabled());
     }
+
+    if (auto *controller = MalwareScanController::instance()) {
+        _ui->malwareDatabaseCheckBox->setChecked(controller->databaseUpdater().isEnabled());
+        _ui->malwareKeyLineEdit->setText(controller->databaseUpdater().authKey());
+    }
+    updateMalwareDatabase();
 
     // Detect current preset based on values
     updatePresetComboBox();
@@ -391,6 +412,37 @@ void KillSwitchSettings::slotMalwareSettingsChanged()
     scanner->setHoldsFiles(_ui->holdFilesCheckBox->isChecked());
     _ui->holdFilesCheckBox->setEnabled(scanner->isEnabled());
     MalwareScanController::saveSettings();
+}
+
+void KillSwitchSettings::updateMalwareDatabase()
+{
+    auto *controller = MalwareScanController::instance();
+    if (!controller) {
+        return;
+    }
+    const auto &updater = controller->databaseUpdater();
+    _ui->malwareKeyLineEdit->setEnabled(updater.isEnabled());
+    _ui->importMalwareListButton->setEnabled(updater.isEnabled());
+    const auto count = locale().toString(updater.hashCount());
+    _ui->malwareDatabaseLabel->setText(updater.lastUpdate().isValid()
+        ? tr("%1 known malware files, updated %2").arg(count, locale().toString(updater.lastUpdate().toLocalTime(), QLocale::ShortFormat))
+        : tr("%1 known malware files, never updated").arg(count));
+}
+
+void KillSwitchSettings::slotImportMalwareList()
+{
+    auto *controller = MalwareScanController::instance();
+    if (!controller) {
+        return;
+    }
+    const auto path = QFileDialog::getOpenFileName(this, tr("Import a list of known malware"), QString(),
+        tr("Lists of hashes (*.txt *.csv *.zip)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    if (controller->databaseUpdater().importFile(path) == 0) {
+        QMessageBox::warning(this, tr("Import a list of known malware"), tr("This file contains no hashes."));
+    }
 }
 
 void KillSwitchSettings::updateHeldFiles()

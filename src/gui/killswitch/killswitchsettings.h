@@ -59,6 +59,8 @@ private slots:
     void slotMalwareSettingsChanged();
     void slotAllowHeldFile();
     void updateHeldFiles();
+    void slotImportMalwareList();
+    void updateMalwareDatabase();
     void slotResetKillSwitch();
     void slotClearThreatHistory();
     void slotViewThreatHistory();

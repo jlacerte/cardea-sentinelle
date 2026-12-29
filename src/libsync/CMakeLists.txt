@@ -202,6 +202,8 @@ set(libsync_SRCS
     # Nextcloud Sentinel - Malware Scanner
     malwarescan/containerreader.h
     malwarescan/containerreader.cpp
+    malwarescan/malwaredatabase.h
+    malwarescan/malwaredatabase.cpp
     malwarescan/malwarerules.h
     malwarescan/malwarerules.cpp
     malwarescan/malwarescanner.h

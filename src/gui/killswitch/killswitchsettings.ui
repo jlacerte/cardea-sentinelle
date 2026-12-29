@@ -398,6 +398,49 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="malwareDatabaseCheckBox">
+        <property name="toolTip">
+         <string>Downloads public lists of hashes from GitHub and MalwareBazaar once a day. Your files are compared on this computer, nothing about them is sent.</string>
+        </property>
+        <property name="text">
+         <string>Also recognize known malware (public lists, updated every day)</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="malwareDatabaseLayout">
+        <item>
+         <widget class="QLineEdit" name="malwareKeyLineEdit">
+          <property name="toolTip">
+           <string>Optional and free for not-for-profit use, from https://auth.abuse.ch</string>
+          </property>
+          <property name="echoMode">
+           <enum>QLineEdit::PasswordEchoOnEdit</enum>
+          </property>
+          <property name="placeholderText">
+           <string>MalwareBazaar key (optional)</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="importMalwareListButton">
+          <property name="toolTip">
+           <string>Adds a list of hashes you downloaded, such as the complete list of MalwareBazaar</string>
+          </property>
+          <property name="text">
+           <string>Import List...</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QLabel" name="malwareDatabaseLabel"/>
+      </item>
+      <item>
        <widget class="QListWidget" name="heldFilesListWidget">
         <property name="maximumSize">
          <size>

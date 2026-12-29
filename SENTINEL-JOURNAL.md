@@ -12,6 +12,12 @@ dépendre d'un produit.
   réception. Le Kill Switch, qui met tout en pause, n'est pas déclenché.
 - **Mesure** : 40 984 fichiers ordinaires (système Linux et dépôt, 3,4 Go)
   examinés en 7 s, aucune fausse alerte.
+- **Base de malwares connus** : listes publiques d'empreintes, téléchargées une
+  fois par jour et comparées sur le poste. signature-base (DRL 1.1, sans clé,
+  3 076 empreintes) et MalwareBazaar (clé gratuite, usage non lucratif, 48
+  dernières heures cumulées ; liste complète à importer). Écartées : YARAify
+  (demande YARA) et ClamAV (bloque les téléchargements faits sans son propre outil, et
+  Loki ne veut pas dépendre d'un produit).
 - **YARA** : pas dans cette version. YARA est en mode maintenance. Son
   successeur YARA-X (BSD-3-Clause) demande un compilateur Rust dans les trois
   chaînes de compilation et ajoute une bibliothèque de plusieurs Mo. Licences

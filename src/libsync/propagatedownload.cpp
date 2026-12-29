@@ -1221,7 +1221,7 @@ void PropagateDownloadFile::scanDownload()
         _item->_errorMayBeBlacklisted = true;
         done(SyncFileItem::DetailError, tr("Not downloaded, this file looks dangerous. %1").arg(result.worst().description), ErrorCategory::GenericError);
     });
-    watcher->setFuture(QtConcurrent::run(&MalwareRules::scan, _tmpFile.fileName(), _item->_file));
+    watcher->setFuture(QtConcurrent::run(&MalwareRules::scan, _tmpFile.fileName(), _item->_file, scanner->databases()));
 }
 
 void PropagateDownloadFile::downloadFinished()
