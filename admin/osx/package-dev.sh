@@ -68,16 +68,22 @@ for library in sync _csync; do
     ls "$FRAMEWORKS/libnextclouddev$library".0.dylib
 done
 find "$APP/Contents/MacOS" -name 'libnextclouddev*.dylib' -delete
+# The rpath of the running program is valid for every library that it loads
+for program in NextcloudDev nextclouddevcmd; do
+    if ! grep -q 'path @executable_path/../Frameworks ' <<< "$(otool -l "$APP/Contents/MacOS/$program")"; then
+        install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/$program"
+    fi
+done
 copied=1
 while [ "$copied" -eq 1 ]; do
     copied=0
     while IFS= read -r file; do
         while IFS= read -r library; do
-            name=$(basename "$library")
-            wanted="@executable_path/../Frameworks/$name"
-            if [ -z "$library" ] || [[ "$library" == *.framework/* ]] || [ "$library" = "$wanted" ]; then
+            # Paths relative to the bundle (@...) stay: some libraries have no room for longer ones
+            if [ -z "$library" ] || [[ "$library" == @* ]]; then
                 continue
             fi
+            name=$(basename "$library")
             if [ ! -e "$FRAMEWORKS/$name" ] && [ -e "$PREFIX/lib/$name" ]; then
                 echo "Adding $name for ${file#"$APP/"}"
                 cp -L "$PREFIX/lib/$name" "$FRAMEWORKS/$name"
@@ -85,7 +91,7 @@ while [ "$copied" -eq 1 ]; do
                 copied=1
             fi
             if [ -e "$FRAMEWORKS/$name" ]; then
-                install_name_tool -change "$library" "$wanted" "$file"
+                install_name_tool -change "$library" "@rpath/$name" "$file"
             fi
         done <<< "$(libraries "$file")"
     done <<< "$(binaries)"
@@ -97,6 +103,7 @@ while IFS= read -r file; do
         case "$library" in
             ''|@*.framework/*|@rpath/libswift*) continue ;; # Swift comes with macOS
             @executable_path/*) [ ! -e "$APP/Contents/MacOS/${library#@executable_path/}" ] || continue ;;
+            @rpath/*) [ ! -e "$FRAMEWORKS/${library#@rpath/}" ] || continue ;;
             @loader_path/*) [ ! -e "$(dirname "$file")/${library#@loader_path/}" ] || continue ;;
         esac
         echo "::error::${file#"$APP/"} needs $library"
