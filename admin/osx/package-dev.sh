@@ -51,18 +51,59 @@ if [ -e "$APP/Contents/PlugIns/FinderSyncExt.appex" ]; then
     problems=1
 fi
 
-echo "== Libraries referenced outside the bundle"
+libraries() { # path of every library that a file loads, except its own name and macOS
+    local own
+    own=$(otool -D "$1" | tail -n +2)
+    otool -L "$1" | tail -n +2 | awk '{print $1}' | grep -vxF "${own:-none}" | grep -vE '^(/System/|/usr/lib/)' || true
+}
+binaries() { # the helper apps keep the paths that macdeployqt gave them
+    find "$APP" -type f ! -path '*/Helpers/*' -print0 | xargs -0 file | grep -v '(for architecture' | grep 'Mach-O' | sed 's/:[[:space:]]*Mach-O.*//'
+}
+
+# macdeployqt leaves out the libraries that are referenced by name only (libvpx), and
+# CMake installs a second copy of the client's own libraries, tied to the build machine.
+echo "== Load every library from Contents/Frameworks"
+FRAMEWORKS="$APP/Contents/Frameworks"
+for library in sync _csync; do
+    ls "$FRAMEWORKS/libnextclouddev$library".0.dylib
+done
+find "$APP/Contents/MacOS" -name 'libnextclouddev*.dylib' -delete
+copied=1
+while [ "$copied" -eq 1 ]; do
+    copied=0
+    while IFS= read -r file; do
+        while IFS= read -r library; do
+            name=$(basename "$library")
+            wanted="@executable_path/../Frameworks/$name"
+            if [ -z "$library" ] || [[ "$library" == *.framework/* ]] || [ "$library" = "$wanted" ]; then
+                continue
+            fi
+            if [ ! -e "$FRAMEWORKS/$name" ] && [ -e "$PREFIX/lib/$name" ]; then
+                echo "Adding $name for ${file#"$APP/"}"
+                cp -L "$PREFIX/lib/$name" "$FRAMEWORKS/$name"
+                chmod u+w "$FRAMEWORKS/$name"
+                copied=1
+            fi
+            if [ -e "$FRAMEWORKS/$name" ]; then
+                install_name_tool -change "$library" "$wanted" "$file"
+            fi
+        done <<< "$(libraries "$file")"
+    done <<< "$(binaries)"
+done
+
+echo "== Libraries still missing"
 while IFS= read -r file; do
-    file -b "$file" | grep -q Mach-O || continue
-    outside=$(otool -L "$file" | tail -n +2 | awk '{print $1}' | grep -vE '^(@|/System/|/usr/lib/)' || true)
-    # The first entry of a library is its own name, which does not matter
-    own=$(otool -D "$file" | tail -n +2)
-    outside=$(grep -vxF "${own:-none}" <<< "$outside" || true)
-    if [ -n "$outside" ]; then
-        echo "::error::${file#"$APP/"} needs $outside"
+    while IFS= read -r library; do
+        case "$library" in
+            ''|@*.framework/*|@rpath/libswift*) continue ;; # Swift comes with macOS
+            @executable_path/*) [ ! -e "$APP/Contents/MacOS/${library#@executable_path/}" ] || continue ;;
+            @loader_path/*) [ ! -e "$(dirname "$file")/${library#@loader_path/}" ] || continue ;;
+        esac
+        echo "::error::${file#"$APP/"} needs $library"
         problems=1
-    fi
-done < <(find "$APP" -type f)
+    done <<< "$(libraries "$file")"
+done <<< "$(binaries)"
+otool -L "$APP/Contents/MacOS/NextcloudDev"
 [ "$problems" -eq 0 ] || exit 1
 
 codesign --force --deep --sign - "$APP"
