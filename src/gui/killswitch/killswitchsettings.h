@@ -28,6 +28,7 @@ namespace Ui {
  * - Configuring detection thresholds
  * - Viewing threat history
  * - Managing canary files
+ * - The malware scanner and the files it holds back
  * - Resetting triggered state
  */
 class KillSwitchSettings : public QWidget
@@ -55,6 +56,9 @@ private slots:
     void slotAutoCanariesToggled(bool enabled);
     void slotAddCanaryFile();
     void slotRemoveCanaryFile();
+    void slotMalwareSettingsChanged();
+    void slotAllowHeldFile();
+    void updateHeldFiles();
     void slotResetKillSwitch();
     void slotClearThreatHistory();
     void slotViewThreatHistory();

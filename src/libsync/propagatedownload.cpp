@@ -8,6 +8,7 @@
 #include "libsync/creds/abstractcredentials.h"
 #include "owncloudpropagator_p.h"
 #include "propagatedownload.h"
+#include "malwarescan/malwarescanner.h"
 #include "networkjobs.h"
 #include "account.h"
 #include "common/syncjournaldb.h"
@@ -24,6 +25,8 @@
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QFileInfo>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QDir>
 
 #include <cmath>
@@ -1185,13 +1188,40 @@ void PropagateDownloadFile::finalizeDownload()
 {
     if (isEncrypted()) {
         if (_downloadEncryptedHelper->decryptFile(_tmpFile)) {
-            downloadFinished();
+            scanDownload();
         } else {
             done(SyncFileItem::NormalError, _downloadEncryptedHelper->errorString(), ErrorCategory::GenericError);
         }
     } else {
-        downloadFinished();
+        scanDownload();
     }
+}
+
+void PropagateDownloadFile::scanDownload()
+{
+    const auto *scanner = MalwareScanner::instance();
+    if (!scanner || !scanner->isEnabled()) {
+        downloadFinished();
+        return;
+    }
+
+    auto *watcher = new QFutureWatcher<MalwareScanResult>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        const auto result = watcher->result();
+        auto *scanner = MalwareScanner::instance();
+        if (!scanner || !scanner->report(propagator()->localPath(), _item->_file, MalwareScanner::Direction::Download, result)) {
+            downloadFinished();
+            return;
+        }
+
+        FileSystem::remove(_tmpFile.fileName());
+        propagator()->_journal->setDownloadInfo(_item->_file, SyncJournalDb::DownloadInfo());
+        // Do not download it again at every sync
+        _item->_errorMayBeBlacklisted = true;
+        done(SyncFileItem::DetailError, tr("Not downloaded, this file looks dangerous. %1").arg(result.worst().description), ErrorCategory::GenericError);
+    });
+    watcher->setFuture(QtConcurrent::run(&MalwareRules::scan, _tmpFile.fileName(), _item->_file));
 }
 
 void PropagateDownloadFile::downloadFinished()

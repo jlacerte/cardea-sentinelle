@@ -366,6 +366,81 @@
     </widget>
    </item>
    <item>
+    <widget class="QGroupBox" name="malwareGroup">
+     <property name="title">
+      <string>Malware Scanner</string>
+     </property>
+     <layout class="QVBoxLayout" name="malwareLayout">
+      <item>
+       <widget class="QCheckBox" name="scanFilesCheckBox">
+        <property name="toolTip">
+         <string>Looks for disguised programs, trapped shortcuts and dangerous macros. This does not replace an antivirus.</string>
+        </property>
+        <property name="text">
+         <string>Scan synchronized files for malware</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="holdFilesCheckBox">
+        <property name="toolTip">
+         <string>If unchecked, suspicious files are only reported.</string>
+        </property>
+        <property name="text">
+         <string>Do not synchronize suspicious files</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QListWidget" name="heldFilesListWidget">
+        <property name="maximumSize">
+         <size>
+          <width>16777215</width>
+          <height>80</height>
+         </size>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="heldFilesButtonLayout">
+        <item>
+         <widget class="QPushButton" name="allowFileButton">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="text">
+           <string>This File Is Safe...</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="heldFilesButtonSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <widget class="QGroupBox" name="historyGroup">
      <property name="title">
       <string>Threat History</string>

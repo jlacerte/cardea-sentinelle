@@ -9,6 +9,7 @@ on:
       - '**'
     paths:
       - 'src/libsync/killswitch/**'
+      - 'src/libsync/malwarescan/**'
       - 'src/gui/killswitch/**'
       - 'src/gui/application.cpp'
       - 'src/gui/application.h'
@@ -25,6 +26,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'src/libsync/killswitch/**'
+      - 'src/libsync/malwarescan/**'
       - 'src/gui/killswitch/**'
       - 'src/gui/application.cpp'
       - 'src/gui/application.h'
@@ -185,7 +187,7 @@ jobs:
           Write-Host "::group::Run Kill Switch Tests"
 
           # Run Kill Switch specific tests
-          ctest -R "KillSwitch|FormatSignature|ThreatLogger" --output-on-failure --timeout 300
+          ctest -R "KillSwitch|FormatSignature|ThreatLogger|MalwareScanner" --output-on-failure --timeout 300
           $killSwitchResult = $LASTEXITCODE
 
           Write-Host "::endgroup::"

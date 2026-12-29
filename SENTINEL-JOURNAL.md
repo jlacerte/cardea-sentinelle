@@ -1,5 +1,25 @@
 # Nextcloud Sentinel Edition - Development Journal
 
+## 2026-12-29 - Scanner de malware
+
+Demande : que Cardea examine aussi les fichiers, à côté d'un antivirus et sans
+dépendre d'un produit.
+
+- **Règles propres à Cardea** (`src/libsync/malwarescan/`) : programme déguisé
+  en document, double extension, raccourci piégé, macro qui télécharge et lance
+  un programme, archive `.zip` qui contient un programme déguisé.
+- **Réaction** : seul le fichier suspect est retenu, à l'envoi comme à la
+  réception. Le Kill Switch, qui met tout en pause, n'est pas déclenché.
+- **Mesure** : 40 984 fichiers ordinaires (système Linux et dépôt, 3,4 Go)
+  examinés en 7 s, aucune fausse alerte.
+- **YARA** : pas dans cette version. YARA est en mode maintenance. Son
+  successeur YARA-X (BSD-3-Clause) demande un compilateur Rust dans les trois
+  chaînes de compilation et ajoute une bibliothèque de plusieurs Mo. Licences
+  des règles publiques : signature-base DRL 1.1, ReversingLabs MIT,
+  Yara-Rules GPL-2.0, Elastic License 2.0 (restrictive).
+
+---
+
 ## 2026-10-15 (soir) - Premier test réel, issues, et quatre chantiers par sous-agents
 
 ### Validation sur le poste Windows (issue #24)

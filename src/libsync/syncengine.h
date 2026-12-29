@@ -28,6 +28,7 @@
 // Nextcloud Sentinel - Kill Switch
 #include "killswitch/killswitchanalysisjob.h"
 #include "killswitch/killswitchmanager.h"
+#include "malwarescan/malwarescanner.h"
 
 class QProcess;
 
@@ -349,6 +350,7 @@ private:
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
     QSharedPointer<OwncloudPropagator> _propagator;
     QPointer<KillSwitchAnalysisJob> _killSwitchAnalysis; ///< Set while the analysis runs
+    QPointer<MalwareScanJob> _malwareScan; ///< Set while the scan runs
     bool _killSwitchWasReset = false; ///< Since the last check of the canary files
 
     QSet<QString> _bulkUploadBlackList;
@@ -385,6 +387,8 @@ private:
     void startKillSwitchAnalysis();
     void removeCanaries();
     void continueAfterKillSwitchAnalysis();
+    void startMalwareScan();
+    void cancelMalwareScan();
     void cancelKillSwitchAnalysis();
     void reportKillSwitchTriggered();
 

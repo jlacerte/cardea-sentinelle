@@ -6,10 +6,12 @@
  */
 
 #include "killswitchsettings.h"
+#include "malwarescancontroller.h"
 #include "threathistorydialog.h"
 #include "ui_killswitchsettings.h"
 
 #include "libsync/killswitch/killswitchmanager.h"
+#include "libsync/malwarescan/malwarescanner.h"
 #include "libsync/configfile.h"
 #include "theme.h"
 
@@ -82,6 +84,22 @@ void KillSwitchSettings::setupConnections()
     connect(_ui->removeCanaryButton, &QPushButton::clicked,
             this, &KillSwitchSettings::slotRemoveCanaryFile);
 
+    // Malware scanner
+    connect(_ui->scanFilesCheckBox, &QCheckBox::toggled,
+            this, &KillSwitchSettings::slotMalwareSettingsChanged);
+    connect(_ui->holdFilesCheckBox, &QCheckBox::toggled,
+            this, &KillSwitchSettings::slotMalwareSettingsChanged);
+    connect(_ui->allowFileButton, &QPushButton::clicked,
+            this, &KillSwitchSettings::slotAllowHeldFile);
+    connect(_ui->heldFilesListWidget, &QListWidget::itemSelectionChanged, this, [this] {
+        _ui->allowFileButton->setEnabled(!_ui->heldFilesListWidget->selectedItems().isEmpty());
+    });
+    if (auto *scanner = MalwareScanner::instance()) {
+        // Queued: reading the list can itself change it
+        connect(scanner, &MalwareScanner::heldFilesChanged,
+                this, &KillSwitchSettings::updateHeldFiles, Qt::QueuedConnection);
+    }
+
     // Actions
     connect(_ui->resetButton, &QPushButton::clicked,
             this, &KillSwitchSettings::slotResetKillSwitch);
@@ -130,10 +148,18 @@ void KillSwitchSettings::loadSettings()
         _ui->canaryListWidget->addItem(file);
     }
 
+    if (const auto *scanner = MalwareScanner::instance()) {
+        _ui->scanFilesCheckBox->setChecked(scanner->isEnabled());
+        _ui->holdFilesCheckBox->setChecked(scanner->holdsFiles());
+        _ui->holdFilesCheckBox->setEnabled(scanner->isEnabled());
+    }
+
     // Detect current preset based on values
     updatePresetComboBox();
 
     _loading = false;
+
+    updateHeldFiles();
 
     updateThreatDisplay();
     updateStatusIndicator();
@@ -352,6 +378,58 @@ void KillSwitchSettings::slotRemoveCanaryFile()
 
         saveSettings();
         qCInfo(lcKillSwitchSettings) << "Removed canary file:" << filename;
+    }
+}
+
+void KillSwitchSettings::slotMalwareSettingsChanged()
+{
+    auto *scanner = MalwareScanner::instance();
+    if (_loading || !scanner) {
+        return;
+    }
+    scanner->setEnabled(_ui->scanFilesCheckBox->isChecked());
+    scanner->setHoldsFiles(_ui->holdFilesCheckBox->isChecked());
+    _ui->holdFilesCheckBox->setEnabled(scanner->isEnabled());
+    MalwareScanController::saveSettings();
+}
+
+void KillSwitchSettings::updateHeldFiles()
+{
+    _ui->heldFilesListWidget->clear();
+    _ui->allowFileButton->setEnabled(false);
+    auto *scanner = MalwareScanner::instance();
+    if (!scanner) {
+        return;
+    }
+    const auto heldFiles = scanner->heldFiles();
+    for (const auto &held : heldFiles) {
+        const auto text = held.direction == MalwareScanner::Direction::Upload
+            ? tr("%1 (not uploaded): %2").arg(held.file, held.reason)
+            : tr("%1 (not downloaded): %2").arg(held.file, held.reason);
+        auto *item = new QListWidgetItem(text, _ui->heldFilesListWidget);
+        item->setToolTip(text);
+        item->setData(Qt::UserRole, QVariant::fromValue(held));
+    }
+}
+
+void KillSwitchSettings::slotAllowHeldFile()
+{
+    auto *scanner = MalwareScanner::instance();
+    const auto *item = _ui->heldFilesListWidget->currentItem();
+    if (!scanner || !item) {
+        return;
+    }
+    const auto held = item->data(Qt::UserRole).value<MalwareScanner::HeldFile>();
+
+    const auto reply = QMessageBox::question(
+        this,
+        tr("Synchronize this file?"),
+        tr("%1\n\n%2\n\nOnly continue if you know where this file comes from. "
+           "It will be synchronized with your other devices.").arg(held.file, held.reason),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+    if (reply == QMessageBox::Yes) {
+        scanner->allow(held);
     }
 }
 

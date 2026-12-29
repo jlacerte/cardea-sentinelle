@@ -146,6 +146,34 @@ If this file changes, sync will be paused.
 
 ---
 
+## Malware Scanner
+
+The scanner looks at each file before it is uploaded, and after it was
+downloaded but before it appears in your folder. It does not replace an
+antivirus: it has no list of known malware, and looks for the tricks malware
+uses to get opened.
+
+| Found | Example |
+|-------|---------|
+| A program named like a document | `facture.pdf.exe`, also inside a `.zip`; or a `photo.jpg` that is really a program |
+| A trapped shortcut | A `.lnk` that starts a hidden command to download something |
+| A dangerous macro | A Word or Excel file whose macro starts by itself, downloads and runs a program; a `.docx` that contains macros |
+
+Ordinary programs such as `setup.exe` are not a problem.
+
+A suspicious file is **not synchronized**. Everything else keeps syncing, and
+nothing is deleted: your file stays where it is, or on the server. It is listed
+in **Settings > Kill Switch > Malware Scanner**.
+
+- If you trust it, select it and click **This File Is Safe...**. If its content
+  changes later, it is checked again.
+- To only be told about suspicious files, clear **Do not synchronize suspicious
+  files**.
+- To test the scanner, use the harmless [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/).
+  Your antivirus may remove it first.
+
+---
+
 ## Dashboard
 
 Access the Kill Switch Dashboard from Settings to view:

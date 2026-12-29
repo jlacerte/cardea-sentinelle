@@ -181,6 +181,8 @@ private:
                                                    |
       done?-> contentChecksumComputed()            |
                 |                                  |
+                +-> scanDownload()                 |
+                |                                  |
                 +-> downloadFinished()             |
                        |                           |
     +------------------+                           |
@@ -235,6 +237,8 @@ private slots:
     void localFileContentChecksumComputed(const QByteArray &checksumType, const QByteArray &checksum);
 
     void finalizeDownload();
+    /// Holds the file back if the MalwareScanner finds it suspicious
+    void scanDownload();
     void downloadFinished();
     /// Called when it's time to update the db metadata
     void updateMetadata(bool isConflict);

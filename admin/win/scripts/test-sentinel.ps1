@@ -51,7 +51,7 @@ param(
     [int]$Count = 0,
 
     # -Test only: ctest regex (default: all the Kill Switch suites)
-    [string]$TestFilter = "KillSwitch|FormatSignature|ThreatLogger",
+    [string]$TestFilter = "KillSwitch|FormatSignature|ThreatLogger|MalwareScanner",
 
     [string]$QtPath = ""
 )
