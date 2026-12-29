@@ -12,7 +12,7 @@ ransomware dans un dossier bac à sable.
 
 **Pour essayer sans compiler**, la section « Essayer sans compiler » suffit : ni
 Craft, ni Visual Studio, ni dépôt. Il n'y a pas encore d'installateur (issue #18).
-Sous Linux, voir `GUIDE-INSTALL-LINUX.md`.
+Sous Linux, voir `GUIDE-INSTALL-LINUX.md` ; sur un Mac, `GUIDE-INSTALL-MAC.md`.
 
 Pour compiler, un script fait chaque étape avec vérification d'erreur et journal :
 `admin\win\scripts\test-sentinel.ps1`. Les commandes manuelles équivalentes sont

@@ -117,7 +117,7 @@ jobs:
   # Ready-to-run macOS test client. NEXTCLOUD_DEV=ON gives it its own name, bundle identifier,
   # configuration folder and login item, so it can live next to the official client.
   dev_package:
-    name: Build Dev package
+    name: Build macOS Dev package
     needs: setup_craft
     timeout-minutes: 60
     runs-on: macos-15
@@ -176,7 +176,7 @@ jobs:
 
   # On another machine, without Craft: a library missing from the package shows here.
   dev_smoke_test:
-    name: Start Dev package
+    name: Start macOS Dev package
     needs: dev_package
     timeout-minutes: 20
     runs-on: macos-15
