@@ -163,6 +163,10 @@ Sentinel is not an antivirus and does not replace a 3-2-1 backup: it stops the u
 
 ### Build from Source
 
+#### Windows (ready to run, no build needed)
+
+The `Windows Sentinel Dev Package` workflow publishes a test client that keeps its own configuration folder. See "Essayer sans compiler" in [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md).
+
 #### Windows (Quick Start)
 
 Dependencies (Qt 6, ECM, KF6, QtKeychain, OpenSSL, SQLite) all come from KDE Craft, installed by `admin\win\scripts\install-craft.ps1`; do not install a second Qt. Then `admin\win\scripts\test-sentinel.ps1 -All` updates, builds the test variant and runs the tests. Full walkthrough: [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md).
