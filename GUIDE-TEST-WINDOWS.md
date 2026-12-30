@@ -342,6 +342,28 @@ Options : `-Count 5` limite le nombre de fichiers touchés. Le simulateur
 travaille à 5 fichiers par seconde par défaut pour qu'une passe de
 synchronisation puisse l'observer.
 
+#### Trous connus : ce qui ne déclenche pas encore
+
+Ces modes mesurent ce que le Kill Switch laisse passer aujourd'hui. **Les
+fichiers abîmés arrivent donc sur le serveur de test** : c'est le résultat
+attendu, pas un bug du simulateur. Ils ne touchent pas à `_canary.txt`. Si votre
+bac à sable date d'avant ces modes, relancez `seed` d'abord.
+
+| `-Mode` | Ce que fait le simulateur | Résultat attendu aujourd'hui |
+|---|---|---|
+| `wipe` | vide les fichiers à 0 octet (Anubis) | aucune alerte |
+| `zero` | remplace le contenu par des zéros | alerte Low, pas de pause |
+| `base64` | remplace le contenu par du base64 | aucune alerte sur le texte, Low sur le reste |
+| `sparse` | abîme 64 octets sur 192 dans les txt, csv et md (Black Basta) | alerte Low, pas de pause |
+| `archive` | range 9 fichiers dans un zip, puis supprime les originaux (proche de Memento) | pas de pause ; avec `-Count 10`, pause à la 10e suppression |
+| `slow-delete` | supprime 12 fichiers à raison de 6 par minute (2 minutes) | pas de pause |
+| `unsigned` | réécrit des formats sans signature connue (.pages, .iso, .vmdk...) | aucune alerte |
+| `notes-unlisted` | dépose des notes de VECT, Anubis, LockFile et Akira | aucune alerte |
+
+Attendez une minute entre deux modes, sinon les suppressions du premier comptent
+encore. Si un de ces modes met la synchronisation en pause, le trou est comblé
+ou un autre détecteur a réagi : notez le message du dialogue.
+
 Dans le client de test, dans la minute qui suit (le délai dépend de la
 détection des changements locaux) :
 
