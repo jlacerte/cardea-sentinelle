@@ -15,6 +15,24 @@ namespace OCC {
 
 Q_LOGGING_CATEGORY(lcMassDeleteDetector, "nextcloud.sync.killswitch.massdelete", QtInfoMsg)
 
+namespace {
+/// Directory of a path, or the path itself at the top level
+QString parentOf(const QString &path)
+{
+    const auto lastSlash = path.lastIndexOf(QLatin1Char('/'));
+    return lastSlash > 0 ? path.left(lastSlash) : path;
+}
+
+/// Shorten parent until it also contains path; empty when they have nothing in common
+void narrowToCommonParent(QString &parent, const QString &path)
+{
+    while (!parent.isEmpty() && !path.startsWith(parent)) {
+        const auto lastSlash = parent.lastIndexOf(QLatin1Char('/'));
+        parent = lastSlash > 0 ? parent.left(lastSlash) : QString();
+    }
+}
+}
+
 MassDeleteDetector::MassDeleteDetector()
 {
     initializeWhitelist();
@@ -78,6 +96,7 @@ void MassDeleteDetector::initializeWhitelist()
 void MassDeleteDetector::addWhitelistedDirectory(const QString &pattern)
 {
     m_whitelistedDirs.insert(pattern.toLower());
+    m_cursor.reset();
     qCInfo(lcMassDeleteDetector) << "Added whitelisted directory:" << pattern;
 }
 
@@ -95,6 +114,39 @@ bool MassDeleteDetector::isWhitelisted(const QString &path) const
     return false;
 }
 
+void MassDeleteDetector::countDeletions(const QVector<struct KillSwitchManager::Event> &recentEvents)
+{
+    const int firstNew = m_cursor.advance(recentEvents);
+    if (firstNew == 0) {
+        m_deletions = Deletions();
+    }
+
+    for (int i = firstNew; i < recentEvents.size(); ++i) {
+        const auto &event = recentEvents.at(i);
+        if (event.type != QStringLiteral("DELETE")) {
+            continue;
+        }
+        if (isWhitelisted(event.path)) {
+            m_deletions.whitelisted++;
+            continue; // Don't count whitelisted paths
+        }
+
+        if (m_deletions.paths.isEmpty()) {
+            m_deletions.commonParent = parentOf(event.path);
+        } else {
+            narrowToCommonParent(m_deletions.commonParent, event.path);
+        }
+        m_deletions.paths.append(event.path);
+
+        if (!m_deletions.oldest.isValid() || event.timestamp < m_deletions.oldest) {
+            m_deletions.oldest = event.timestamp;
+        }
+        if (!m_deletions.newest.isValid() || event.timestamp > m_deletions.newest) {
+            m_deletions.newest = event.timestamp;
+        }
+    }
+}
+
 QString MassDeleteDetector::detectTreeDeletion(const QStringList &paths) const
 {
     if (paths.isEmpty()) {
@@ -102,24 +154,9 @@ QString MassDeleteDetector::detectTreeDeletion(const QStringList &paths) const
     }
 
     // Find common prefix (directory) for all paths
-    QString commonPrefix = paths.first();
-    int lastSlash = commonPrefix.lastIndexOf(QLatin1Char('/'));
-    if (lastSlash > 0) {
-        commonPrefix = commonPrefix.left(lastSlash);
-    }
-
+    QString commonPrefix = parentOf(paths.first());
     for (const QString &path : paths) {
-        while (!path.startsWith(commonPrefix + QLatin1Char('/')) &&
-               !path.startsWith(commonPrefix) &&
-               !commonPrefix.isEmpty()) {
-            lastSlash = commonPrefix.lastIndexOf(QLatin1Char('/'));
-            if (lastSlash > 0) {
-                commonPrefix = commonPrefix.left(lastSlash);
-            } else {
-                commonPrefix.clear();
-                break;
-            }
-        }
+        narrowToCommonParent(commonPrefix, path);
     }
 
     // Check if common prefix is non-trivial (at least one directory deep)
@@ -162,42 +199,36 @@ ThreatInfo MassDeleteDetector::analyze(const SyncFileItem &item,
     }
 
     // Count recent deletions (excluding whitelisted directories)
-    int deleteCount = 0;
-    int whitelistedCount = 0;
-    QDateTime oldestDelete;
-    QDateTime newestDelete;
-    QStringList deletedPaths;
+    countDeletions(recentEvents);
+    const int deleteCount = static_cast<int>(m_deletions.paths.size());
+    const QDateTime &oldestDelete = m_deletions.oldest;
+    const QDateTime &newestDelete = m_deletions.newest;
 
-    for (const auto &event : recentEvents) {
-        if (event.type == QStringLiteral("DELETE")) {
-            if (isWhitelisted(event.path)) {
-                whitelistedCount++;
-                continue; // Don't count whitelisted paths
-            }
-
-            deleteCount++;
-            deletedPaths.append(event.path);
-
-            if (!oldestDelete.isValid() || event.timestamp < oldestDelete) {
-                oldestDelete = event.timestamp;
-            }
-            if (!newestDelete.isValid() || event.timestamp > newestDelete) {
-                newestDelete = event.timestamp;
-            }
-            result.affectedFiles.append(context.localPath(event.path));
-        }
+    // The most recent ones; the description has the total
+    const int listed = qMin(deleteCount, qMax(MAX_LISTED_FILES, m_threshold));
+    for (int i = deleteCount - listed; i < deleteCount; ++i) {
+        result.affectedFiles.append(context.localPath(m_deletions.paths.at(i)));
     }
 
     // Log whitelisted skips for debugging
-    if (whitelistedCount > 0) {
-        qCDebug(lcMassDeleteDetector) << "Skipped" << whitelistedCount
+    if (m_deletions.whitelisted > 0) {
+        qCDebug(lcMassDeleteDetector) << "Skipped" << m_deletions.whitelisted
                                        << "deletions in whitelisted directories";
     }
 
-    // Check for tree deletion pattern
-    QString treeRoot = detectTreeDeletion(deletedPaths);
-    if (!treeRoot.isEmpty()) {
-        qCInfo(lcMassDeleteDetector) << "Detected tree deletion:" << treeRoot;
+    // Check for tree deletion pattern. From 5 files on, the common parent is
+    // all it takes, and that one is kept up to date file by file.
+    QString treeRoot;
+    if (deleteCount < 5) {
+        treeRoot = detectTreeDeletion(m_deletions.paths);
+    } else if (m_deletions.commonParent.contains(QLatin1Char('/'))) {
+        treeRoot = m_deletions.commonParent;
+    }
+    if (treeRoot != m_lastTreeRoot) {
+        m_lastTreeRoot = treeRoot;
+        if (!treeRoot.isEmpty()) {
+            qCInfo(lcMassDeleteDetector) << "Detected tree deletion:" << treeRoot;
+        }
     }
 
     // Calculate deletion rate. Only meaningful once we have seen a minimum

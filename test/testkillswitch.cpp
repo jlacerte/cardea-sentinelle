@@ -515,6 +515,156 @@ private slots:
         QVERIFY(!_manager->isTriggered());
     }
 
+    void testManagerThreatsAreCapped()
+    {
+        _manager->setMode(KillSwitchMode::Audit);
+        _manager->registerDetector(std::make_shared<PatternDetector>());
+        QSignalSpy threatSpy(_manager, &KillSwitchManager::threatDetected);
+
+        for (int i = 0; i < 1005; ++i) {
+            SyncFileItem item = ransomNoteItem();
+            item._file = QStringLiteral("%1/HOW_TO_DECRYPT.txt").arg(i);
+            _manager->analyzeItem(item);
+        }
+
+        QCOMPARE(threatSpy.count(), 1005);
+        const auto kept = _manager->threats();
+        QCOMPARE(kept.size(), 1000);
+        QCOMPARE(kept.first().affectedFiles, QStringList{QStringLiteral("5/HOW_TO_DECRYPT.txt")});
+        QCOMPARE(kept.last().affectedFiles, QStringList{QStringLiteral("1004/HOW_TO_DECRYPT.txt")});
+    }
+
+    // ==================== Long bursts in Audit mode (#28) ====================
+
+    /// CPU time of a burst in Audit mode, where nothing stops the analysis
+    static qint64 auditBurstNsecs(const std::shared_ptr<ThreatDetector> &detector, SyncInstructions instruction, const QString &name, int count)
+    {
+        KillSwitchManager manager;
+        manager.setMode(KillSwitchMode::Audit);
+        manager.registerDetector(detector);
+        SyncFileItem item;
+        item._instruction = instruction;
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 0; i < count; ++i) {
+            item._file = name.arg(i);
+            manager.analyzeItem(item);
+        }
+        return timer.nsecsElapsed();
+    }
+
+    void testAuditBurstCostGrowsLinearly_data()
+    {
+        QTest::addColumn<bool>("deletions");
+        QTest::newRow("deletions") << true;
+        QTest::newRow("encrypted files") << false;
+    }
+    void testAuditBurstCostGrowsLinearly()
+    {
+        QFETCH(bool, deletions);
+        // Every finding is logged, which would drown the cost under test
+        QLoggingCategory::setFilterRules(QStringLiteral("nextcloud.sync.killswitch*=false"));
+        const auto restoreLog = qScopeGuard([] { QLoggingCategory::setFilterRules(QString()); });
+
+        const auto measure = [deletions](int count) {
+            qint64 best = std::numeric_limits<qint64>::max();
+            for (int round = 0; round < 3; ++round) {
+                best = qMin(best, deletions
+                        ? auditBurstNsecs(std::make_shared<MassDeleteDetector>(), CSYNC_INSTRUCTION_REMOVE, QStringLiteral("Documents/file%1.txt"), count)
+                        : auditBurstNsecs(std::make_shared<PatternDetector>(), CSYNC_INSTRUCTION_NEW, QStringLiteral("Documents/file%1.docx.locked"), count));
+            }
+            return best;
+        };
+
+        // 4 times the items: 4 times the cost when linear, 16 when quadratic
+        const qint64 thousandItems = measure(1000);
+        const qint64 fourThousandItems = measure(4000);
+        const double growth = static_cast<double>(fourThousandItems) / static_cast<double>(thousandItems);
+        qInfo() << "1000 items:" << thousandItems / 1000000.0 << "ms, 4000 items:" << fourThousandItems / 1000000.0 << "ms, growth:" << growth;
+        QVERIFY2(growth < 9.0, qPrintable(QStringLiteral("4 times the items cost %1 times more").arg(growth)));
+    }
+
+    /// The running totals must give what a full recount gives, also when old events expire
+    void testRunningTotalsMatchFullRecount()
+    {
+        auto runningDelete = std::make_shared<MassDeleteDetector>();
+        auto runningPattern = std::make_shared<PatternDetector>();
+        const QStringList folders{QStringLiteral("Documents/2025"), QStringLiteral("Documents/2026"), QStringLiteral("app/node_modules"), QStringLiteral("Photos")};
+        const QDateTime start = QDateTime::currentDateTime();
+        QRandomGenerator random(28);
+
+        QVector<KillSwitchManager::Event> events;
+        for (int i = 0; i < 600; ++i) {
+            SyncFileItem item;
+            const QString folder = folders.at(random.bounded(i < 300 ? 2 : folders.size()));
+            KillSwitchManager::Event event;
+            if (random.bounded(3) > 0) {
+                item._instruction = CSYNC_INSTRUCTION_REMOVE;
+                item._file = QStringLiteral("%1/file%2.docx").arg(folder).arg(i);
+                event.type = QStringLiteral("DELETE");
+            } else {
+                // Often the encrypted copy of a file that was just deleted
+                item._instruction = CSYNC_INSTRUCTION_NEW;
+                item._file = QStringLiteral("%1/file%2.docx.locked").arg(folder).arg(i - 1);
+                event.type = QStringLiteral("CREATE");
+            }
+            event.path = item._file;
+            event.timestamp = start.addMSecs(i * 100);
+            event.id = 1000 + i;
+            events.append(event);
+
+            if (random.bounded(20) == 0) { // The window moves on
+                events.remove(0, random.bounded(static_cast<int>(events.size())));
+            }
+            if (random.bounded(100) == 0) { // Reset by the user
+                events.clear();
+                runningDelete->reset();
+                runningPattern->reset();
+                continue;
+            }
+
+            const auto compare = [&](ThreatDetector &running, ThreatDetector &&fresh) {
+                const ThreatInfo actual = running.analyze(item, events);
+                const ThreatInfo expected = fresh.analyze(item, events);
+                QCOMPARE(actual.level, expected.level);
+                QCOMPARE(actual.description, expected.description);
+                QCOMPARE(actual.affectedFiles, expected.affectedFiles);
+            };
+            compare(*runningDelete, MassDeleteDetector());
+            compare(*runningPattern, PatternDetector());
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+        }
+    }
+
+    void testMassDelete_ListsTheMostRecentFiles()
+    {
+        MassDeleteDetector detector;
+        QVector<KillSwitchManager::Event> events;
+        SyncFileItem item;
+        item._instruction = CSYNC_INSTRUCTION_REMOVE;
+        for (int i = 0; i < 250; ++i) {
+            item._file = QStringLiteral("Documents/file%1.txt").arg(i);
+            KillSwitchManager::Event event;
+            event.timestamp = QDateTime::currentDateTime();
+            event.type = QStringLiteral("DELETE");
+            event.path = item._file;
+            events.append(event);
+        }
+
+        const ThreatInfo threat = detector.analyze(item, events);
+        QCOMPARE(threat.level, ThreatLevel::Critical);
+        QVERIFY2(threat.description.contains(QStringLiteral("250")), qPrintable(threat.description));
+        QCOMPARE(threat.affectedFiles.size(), 100);
+        QCOMPARE(threat.affectedFiles.first(), QStringLiteral("Documents/file150.txt"));
+        QCOMPARE(threat.affectedFiles.last(), QStringLiteral("Documents/file249.txt"));
+
+        // A threshold above that still names every file that led to the alert
+        detector.setThreshold(200);
+        QCOMPARE(detector.analyze(item, events).affectedFiles.size(), 200);
+    }
+
     void testManagerConfigurationPropagatesToDetectors()
     {
         auto massDelete = std::make_shared<MassDeleteDetector>();

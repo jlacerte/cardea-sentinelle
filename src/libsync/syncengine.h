@@ -26,6 +26,7 @@
 #include "common/checksums.h"
 
 // Nextcloud Sentinel - Kill Switch
+#include "killswitch/killswitchanalysisjob.h"
 #include "killswitch/killswitchmanager.h"
 
 class QProcess;
@@ -347,6 +348,7 @@ private:
     SyncJournalDb *_journal;
     std::unique_ptr<DiscoveryPhase> _discoveryPhase;
     QSharedPointer<OwncloudPropagator> _propagator;
+    QPointer<KillSwitchAnalysisJob> _killSwitchAnalysis; ///< Set while the analysis runs
 
     QSet<QString> _bulkUploadBlackList;
 
@@ -377,8 +379,12 @@ private:
 
     bool handleMassDeletion();
 
-    // Nextcloud Sentinel - Kill Switch threat analysis
-    bool handleKillSwitchAnalysis();
+    // Nextcloud Sentinel - Kill Switch threat analysis. The sync goes on in
+    // continueAfterKillSwitchAnalysis(), or ends there if it is blocked.
+    void startKillSwitchAnalysis();
+    void continueAfterKillSwitchAnalysis();
+    void cancelKillSwitchAnalysis();
+    void reportKillSwitchTriggered();
 
     void handleRemnantReadOnlyFolders();
 

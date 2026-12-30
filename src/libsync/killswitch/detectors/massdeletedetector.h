@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "../eventcursor.h"
 #include "../threatdetector.h"
 #include <QSet>
 
@@ -39,6 +40,8 @@ public:
     ThreatInfo analyze(const SyncFileItem &item,
                        const QVector<struct KillSwitchManager::Event> &recentEvents,
                        const AnalysisContext &context) override;
+
+    void reset() override { m_cursor.reset(); }
 
     // Configuration
     void setThreshold(int count) { m_threshold = qMax(1, count); }
@@ -74,6 +77,9 @@ public:
 private:
     void initializeWhitelist();
 
+    /// Add the events not seen yet to m_deletions, or start over when old ones expired
+    void countDeletions(const QVector<struct KillSwitchManager::Event> &recentEvents);
+
     int m_threshold = 10;         // Number of deletions to trigger
     double m_rateLimit = 5.0;     // Max deletions per second before alert
     QSet<QString> m_whitelistedDirs; // Directories to ignore
@@ -82,6 +88,23 @@ private:
     // its items within a few milliseconds, so "2 files in 1 ms" is not a
     // 2000 files/s attack.
     static constexpr qint64 MIN_RATE_WINDOW_MS = 1000;
+
+    // A finding names at most this many files (or the threshold, if larger):
+    // in Audit mode there is one finding per deletion, and each one listing
+    // all the deletions before it would fill the memory and the threat log.
+    static constexpr int MAX_LISTED_FILES = 100;
+
+    /// Running totals over the event window, whitelisted directories excluded
+    struct Deletions {
+        QStringList paths;
+        QString commonParent;
+        QDateTime oldest;
+        QDateTime newest;
+        int whitelisted = 0;
+    };
+    Deletions m_deletions;
+    EventCursor m_cursor;
+    QString m_lastTreeRoot; ///< Last tree logged, to log it once and not for each file
 };
 
 } // namespace OCC

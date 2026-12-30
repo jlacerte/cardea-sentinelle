@@ -291,6 +291,37 @@ QPair<double, double> EntropyDetector::expectedEntropyRange(const QString &fileP
     return {0.0, 8.0};
 }
 
+bool EntropyDetector::isContentRelevant(const SyncFileItem &item) const
+{
+    // Only analyze file modifications and creations
+    if (item._instruction != CSYNC_INSTRUCTION_SYNC &&
+        item._instruction != CSYNC_INSTRUCTION_NEW) {
+        return false;
+    }
+
+    // Skip directories
+    if (item._type == ItemTypeDirectory) {
+        return false;
+    }
+
+    // Only local changes carry local content worth measuring. For a download
+    // the file on disk is either absent or still the previous version.
+    if (item._direction == SyncFileItem::Down) {
+        return false;
+    }
+
+    // Skip files that normally have high entropy
+    return !isNormallyHighEntropy(item._file);
+}
+
+std::any EntropyDetector::readContent(const SyncFileItem &item, const AnalysisContext &context) const
+{
+    if (!isContentRelevant(item)) {
+        return {};
+    }
+    return calculateMultiBlockEntropy(context.localPath(item._file));
+}
+
 ThreatInfo EntropyDetector::analyze(const SyncFileItem &item,
                                      const QVector<struct KillSwitchManager::Event> &recentEvents,
                                      const AnalysisContext &context)
@@ -301,36 +332,15 @@ ThreatInfo EntropyDetector::analyze(const SyncFileItem &item,
     result.level = ThreatLevel::None;
     result.detectorName = name();
 
-    if (!m_enabled) {
-        return result;
-    }
-
-    // Only analyze file modifications and creations
-    if (item._instruction != CSYNC_INSTRUCTION_SYNC &&
-        item._instruction != CSYNC_INSTRUCTION_NEW) {
-        return result;
-    }
-
-    // Skip directories
-    if (item._type == ItemTypeDirectory) {
-        return result;
-    }
-
-    // Only local changes carry local content worth measuring. For a download
-    // the file on disk is either absent or still the previous version.
-    if (item._direction == SyncFileItem::Down) {
-        return result;
-    }
-
-    // Skip files that normally have high entropy
-    if (isNormallyHighEntropy(item._file)) {
+    if (!m_enabled || !isContentRelevant(item)) {
         return result;
     }
 
     // Calculate current entropy using multi-block sampling for accuracy
     // This is more reliable for detecting partial encryption
     const QString localPath = context.localPath(item._file);
-    double entropy = calculateMultiBlockEntropy(localPath);
+    const double *alreadyRead = context.contentFor<double>(this);
+    const double entropy = alreadyRead ? *alreadyRead : calculateMultiBlockEntropy(localPath);
     if (entropy < 0) {
         return result; // Could not read file
     }

@@ -172,6 +172,9 @@ set(libsync_SRCS
     # Nextcloud Sentinel - Kill Switch Module
     killswitch/killswitchmanager.h
     killswitch/killswitchmanager.cpp
+    killswitch/killswitchanalysisjob.h
+    killswitch/killswitchanalysisjob.cpp
+    killswitch/eventcursor.h
     killswitch/threatdetector.h
     killswitch/detectors/massdeletedetector.h
     killswitch/detectors/massdeletedetector.cpp

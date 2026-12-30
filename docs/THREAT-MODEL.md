@@ -15,7 +15,7 @@ anything unverified is marked. Written for issue #16.
 
 Sentinel is the upstream Nextcloud desktop client plus a **sync-time
 detector**. After each discovery run and before anything is propagated,
-`SyncEngine::handleKillSwitchAnalysis()` (`src/libsync/syncengine.cpp`)
+`SyncEngine::startKillSwitchAnalysis()` (`src/libsync/syncengine.cpp`)
 hands every discovered item to the one `KillSwitchManager` of the process.
 Five detectors (`src/libsync/killswitch/detectors/`) score each item; a
 finding at level High or Critical calls `KillSwitchManager::trigger()`
@@ -126,7 +126,7 @@ impact is on the server copy.
 
 | Bypass | Mechanism in this code base | Likelihood | Impact | Mitigation status |
 |---|---|---|---|---|
-| Disable the switch in the configuration | Write `enabled=false` under `[KillSwitch]` in `nextcloud.cfg` (or `mode=audit`, the audit mode from #15, which detects but never pauses), kill and relaunch the client. `Application::setupAccountsAndFolders` reads the key only at startup and `handleKillSwitchAnalysis()` then returns at once. No warning. | low today, trivial once targeted | total: everything is uploaded | not implemented; #16 proposes signing the state and confirming an `enabled` flip |
+| Disable the switch in the configuration | Write `enabled=false` under `[KillSwitch]` in `nextcloud.cfg` (or `mode=audit`, the audit mode from #15, which detects but never pauses), kill and relaunch the client. `Application::setupAccountsAndFolders` reads the key only at startup and `startKillSwitchAnalysis()` then returns at once. No warning. | low today, trivial once targeted | total: everything is uploaded | not implemented; #16 proposes signing the state and confirming an `enabled` flip |
 | Erase the persisted trigger | Delete `triggered`/`pausedFolders` from `[KillSwitch]`, clear the folders' `paused` flags, relaunch: `restorePersistedState()` re-arms only when `triggered` is true. Useful after a trip; before one, the row above is simpler. | low | total, after a trip | not implemented; #16 (signed state) |
 | Kill the client | While the client is dead nothing is uploaded, so the server copy is safe. On relaunch without edits a persisted trip re-arms, and an undetected attack is seen in full on the first run and trips with nothing uploaded. | high (families routinely kill backup and sync agents) | none for the server copy by itself; matters only combined with the edits above | by design: fail closed (`SentinelController` constructor) |
 | Pause the folders | Set `paused=true` on the folder definitions or drive the UI. Equivalent to killing the client: no upload, nothing gained; unpausing lets the next run trip. | low | none for the server copy | not needed |

@@ -6,6 +6,9 @@
 set(KILLSWITCH_SOURCES
     killswitchmanager.cpp
     killswitchmanager.h
+    killswitchanalysisjob.cpp
+    killswitchanalysisjob.h
+    eventcursor.h
     threatdetector.h
     threatlogger.cpp
     threatlogger.h

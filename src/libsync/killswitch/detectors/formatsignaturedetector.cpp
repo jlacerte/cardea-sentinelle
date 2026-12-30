@@ -1517,6 +1517,29 @@ FormatSignatureDetector::Result FormatSignatureDetector::checkFile(const QString
     return result;
 }
 
+namespace {
+/// Whether the item brings local content worth validating
+bool isContentRelevant(const SyncFileItem &item)
+{
+    // Only content that was (re)written locally is worth validating
+    if (item._instruction != CSYNC_INSTRUCTION_NEW
+        && item._instruction != CSYNC_INSTRUCTION_SYNC
+        && item._instruction != CSYNC_INSTRUCTION_CONFLICT) {
+        return false;
+    }
+    // For a download the local file is either absent or still the previous version
+    return item._type != ItemTypeDirectory && item._direction != SyncFileItem::Down;
+}
+}
+
+std::any FormatSignatureDetector::readContent(const SyncFileItem &item, const AnalysisContext &context) const
+{
+    if (!isContentRelevant(item)) {
+        return {};
+    }
+    return checkFile(context.localPath(item._file), item._file);
+}
+
 ThreatInfo FormatSignatureDetector::analyze(const SyncFileItem &item,
                                              const QVector<struct KillSwitchManager::Event> &recentEvents,
                                              const AnalysisContext &context)
@@ -1527,26 +1550,13 @@ ThreatInfo FormatSignatureDetector::analyze(const SyncFileItem &item,
     result.level = ThreatLevel::None;
     result.detectorName = name();
 
-    if (!m_enabled) {
-        return result;
-    }
-
-    // Only content that was (re)written locally is worth validating
-    if (item._instruction != CSYNC_INSTRUCTION_NEW
-        && item._instruction != CSYNC_INSTRUCTION_SYNC
-        && item._instruction != CSYNC_INSTRUCTION_CONFLICT) {
-        return result;
-    }
-    if (item._type == ItemTypeDirectory) {
-        return result;
-    }
-    // For a download the local file is either absent or still the previous version
-    if (item._direction == SyncFileItem::Down) {
+    if (!m_enabled || !isContentRelevant(item)) {
         return result;
     }
 
     const QString localPath = context.localPath(item._file);
-    const Result check = checkFile(localPath, item._file);
+    const Result *alreadyRead = context.contentFor<Result>(this);
+    const Result check = alreadyRead ? *alreadyRead : checkFile(localPath, item._file);
     if (check.verdict != Verdict::Mismatch) {
         return result;
     }
