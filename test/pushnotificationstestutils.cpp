@@ -153,7 +153,9 @@ OCC::AccountPtr FakeWebSocketServer::createAccount(const QString &username, cons
     typeList.append("activities");
     typeList.append("notifications");
 
-    QString websocketUrl("ws://localhost:12345");
+    // The server only listens on the IPv4 loopback address. Do not use "localhost": it can resolve to ::1 first,
+    // and with recent macOS updates QTcpSocket does not fall back to 127.0.0.1 after the refused IPv6 attempt.
+    QString websocketUrl("ws://127.0.0.1:12345");
 
     QVariantMap endpointsMap;
     endpointsMap["websocket"] = websocketUrl;

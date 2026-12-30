@@ -8,11 +8,15 @@ on:
   push:
     branches: [ "master" ]
   pull_request:
-    branches: [ "master" ]
+    types: [opened, synchronize, reopened]
 
 jobs:
   Lint:
-    runs-on: macos-latest
+    runs-on: macos-15
+
+    env:
+      SWIFTFORMAT_VERSION: 0.58.7
+      SWIFTFORMAT_SHA256: 7e43f8e14e2089eeb83d6958ce162ffa90c9330f3f309ca054693614b2b1b241
 
     defaults:
       run:
@@ -21,11 +25,19 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Newer releases add rules the imported Nextcloud sources do not follow.
+      - name: Install SwiftFormat ${{ env.SWIFTFORMAT_VERSION }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" "https://github.com/nicklockwood/SwiftFormat/releases/download/$SWIFTFORMAT_VERSION/swiftformat.zip"
+          echo "$SWIFTFORMAT_SHA256  $RUNNER_TEMP/swiftformat.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat-bin"
+          chmod +x "$RUNNER_TEMP/swiftformat-bin/swiftformat"
+
       - name: SwiftFormat
-        run: swiftformat --lint . --reporter github-actions-log
+        run: '"$RUNNER_TEMP/swiftformat-bin/swiftformat" --lint . --reporter github-actions-log'
 
   Tests:
-    runs-on: macos-latest
+    runs-on: macos-15
 
     defaults:
       run:
@@ -36,7 +48,7 @@ jobs:
 
     - uses: maxim-lobanov/setup-xcode@v1
       with:
-        xcode-version: latest-stable
+        xcode-version: '16.3'
 
     - name: Run Tests
       run: xcodebuild clean build test -scheme NextcloudFileProviderKit -destination "platform=macOS,name=My Mac"

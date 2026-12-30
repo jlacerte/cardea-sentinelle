@@ -30,5 +30,5 @@ jobs:
           lupdate -no-obsolete src/gui/ src/cmd/ src/common/ $crashreporter src/csync/ src/libsync/ $resources -ts ../ci-client.ts
           if [ $(grep '\.\.\.' ../ci-client.ts | wc -l) -ne 0 ]; then
             echo "English source contains three consecutive dots. Unicode … should be used instead"
-            exit -1
+            exit 1
           fi
