@@ -7,8 +7,8 @@
 # Nextcloud Sentinel Edition
 
 [![Status: Prototype](https://img.shields.io/badge/Status-Prototype-yellow.svg)](#project-status)
-[![CI - Windows](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/windows-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/windows-sentinel-ci.yml)
-[![CI - Linux](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/linux-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/nextcloud-sentinel/actions/workflows/linux-sentinel-ci.yml)
+[![CI - Windows](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/windows-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/windows-sentinel-ci.yml)
+[![CI - Linux](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/linux-sentinel-ci.yml/badge.svg)](https://github.com/jlacerte/cardea-sentinelle/actions/workflows/linux-sentinel-ci.yml)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
 [![CodeRabbit](https://img.shields.io/badge/CodeRabbit-AI%20Review-orange)](https://coderabbit.ai)
 [![Website](https://img.shields.io/badge/Website-nxtcloud.ca-blue)](https://nxtcloud.ca)
@@ -161,6 +161,10 @@ Sentinel is not an antivirus and does not replace a 3-2-1 backup: it stops the u
 
 ### Build from Source
 
+#### Windows (ready to run, no build needed)
+
+The `Windows Sentinel Dev Package` workflow publishes a test client that keeps its own configuration folder. See "Essayer sans compiler" in [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md).
+
 #### Windows (Quick Start)
 
 Dependencies (Qt 6, ECM, KF6, QtKeychain, OpenSSL, SQLite) all come from KDE Craft, installed by `admin\win\scripts\install-craft.ps1`; do not install a second Qt. Then `admin\win\scripts\test-sentinel.ps1 -All` updates, builds the test variant and runs the tests. Full walkthrough: [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md).
@@ -168,14 +172,19 @@ Dependencies (Qt 6, ECM, KF6, QtKeychain, OpenSSL, SQLite) all come from KDE Cra
 
 ```bash
 # Clone the repository
-git clone https://github.com/jlacerte/nextcloud-sentinel.git
-cd nextcloud-sentinel
+git clone https://github.com/jlacerte/cardea-sentinelle.git
+cd cardea-sentinelle
 
-# Run the setup script
-.\CLICK-ME-FIRST.bat
+# Install the dependencies (once, 20 to 60 minutes), then build and test
+.\admin\win\scripts\install-craft.ps1
+.\admin\win\scripts\test-sentinel.ps1 -Build -Test
 ```
 
-#### Linux (Docker)
+#### Linux (AppImage, no build needed)
+
+The `Linux Sentinel Dev AppImage` workflow publishes a ready-to-run test client that keeps its own configuration folder and never touches the official client. See [GUIDE-INSTALL-LINUX.md](GUIDE-INSTALL-LINUX.md).
+
+#### Linux (build in Docker)
 
 The Linux CI builds inside the upstream `continuous-integration-client-qt6` container; see `.github/workflows/linux-sentinel-ci.yml` for the exact CMake invocation (Qt 6.8, ECM, KF6).
 
@@ -241,11 +250,12 @@ One `KillSwitchManager` per process: every sync folder feeds the same event stre
 cd build && ctest -R "KillSwitch|FormatSignature|ThreatLogger" --output-on-failure
 ```
 
-**Test coverage:** 226 tests in four suites:
-- `KillSwitchTest` (137): manager, audit mode, each detector, false positives (README.txt, password databases, small deletion bursts), edge cases, renames, thread safety, real encrypted sample files (`test/data/encrypted/`)
-- `FormatSignatureDetectorTest` (50): synthetic PNG/ZIP/PDF/JPEG/MP4/MP3/text files, header, tail, middle-chunk and tail-only corruption, decoys, motion photos, append-only ZIP updates
+**Test coverage:** 270 tests in five suites:
+- `KillSwitchTest` (142): manager, audit mode, each detector, false positives (README.txt, password databases, small deletion bursts), edge cases, renames, thread safety, real encrypted sample files (`test/data/encrypted/`)
+- `FormatSignatureDetectorTest` (51): synthetic PNG/ZIP/PDF/JPEG/MP4/MP3/text files, header, tail, middle-chunk and tail-only corruption, decoys, motion photos, append-only ZIP updates
 - `KillSwitchScenariosTest` (26): full attack simulations and benign workloads against a sandbox of realistic files
-- `ThreatLoggerTest` (13): JSON Lines log, rotation, migration, CSV export
+- `KillSwitchSyncEngineTest` (36): the attacks of `simulate-ransomware.py` and normal use through the real sync engine and a fake server, in Protect and Audit mode
+- `ThreatLoggerTest` (15): JSON Lines log, rotation, migration, CSV export
 
 On Windows, [GUIDE-TEST-WINDOWS.md](GUIDE-TEST-WINDOWS.md) walks through the whole loop (update, build, test, run, simulate) with `admin\win\scripts\test-sentinel.ps1`.
 

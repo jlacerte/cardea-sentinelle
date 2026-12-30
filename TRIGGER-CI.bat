@@ -22,6 +22,6 @@ if %ERRORLEVEL% NEQ 0 (
 
 echo.
 echo CI workflows triggered successfully!
-echo Check status at: https://github.com/jlacerte/nextcloud-sentinel/actions
+echo Check status at: https://github.com/jlacerte/cardea-sentinelle/actions
 echo.
 pause

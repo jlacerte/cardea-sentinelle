@@ -210,14 +210,16 @@ jobs:
         run: |
           mkdir -p build-coverage
           cd build-coverage
+          # The sync engine is multi-threaded: without atomic counters lcov can
+          # read a negative hit count and fail.
           cmake .. -G Ninja \
             -DCMAKE_C_COMPILER=gcc \
             -DCMAKE_CXX_COMPILER=g++ \
             -DCMAKE_BUILD_TYPE=Debug \
             -DQT_MAJOR_VERSION=6 \
             -DBUILD_TESTING=ON \
-            -DCMAKE_CXX_FLAGS="--coverage -fprofile-arcs -ftest-coverage" \
-            -DCMAKE_C_FLAGS="--coverage -fprofile-arcs -ftest-coverage"
+            -DCMAKE_CXX_FLAGS="--coverage -fprofile-arcs -ftest-coverage -fprofile-update=atomic" \
+            -DCMAKE_C_FLAGS="--coverage -fprofile-arcs -ftest-coverage -fprofile-update=atomic"
 
       - name: Build
         run: |

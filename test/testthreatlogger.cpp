@@ -422,16 +422,21 @@ private slots:
     void benchmarkAppendIsLinear()
     {
         ThreatLogger logger;
-        QElapsedTimer timer;
-        timer.start();
-        for (int i = 0; i < 2000; ++i) {
-            logger.logThreat(makeThreat(i), QStringLiteral("sync_paused"));
-        }
-        const qint64 elapsedMs = timer.elapsed();
-        qInfo() << "2000 logThreat() calls took" << elapsedMs << "ms";
-        // The previous implementation rewrote the whole file on each call
-        // (quadratic, ~11 s on this machine for 2000 entries).
-        QVERIFY2(elapsedMs < 2000, qPrintable(QStringLiteral("logging 2000 threats took %1 ms").arg(elapsedMs)));
+        const auto timeAppends = [&logger](int from, int to) {
+            QElapsedTimer timer;
+            timer.start();
+            for (int i = from; i < to; ++i) {
+                logger.logThreat(makeThreat(i), QStringLiteral("sync_paused"));
+            }
+            return qMax<qint64>(1, timer.nsecsElapsed() / 1000);
+        };
+        // Growth, not absolute time: a slow disk or an antivirus must not
+        // fail the test (#29). The next 1600 appends cost 4 times the first
+        // 400 when linear, 24 times when each call rewrites the whole file.
+        const qint64 firstUs = timeAppends(0, 400);
+        const qint64 nextUs = timeAppends(400, 2000);
+        qInfo() << "400 logThreat() calls took" << firstUs << "us, the next 1600 took" << nextUs << "us";
+        QVERIFY2(nextUs < 12 * firstUs, qPrintable(QStringLiteral("%1 us, then %2 us").arg(firstUs).arg(nextUs)));
         QCOMPARE(logger.loadThreats().size(), 2000);
     }
 };

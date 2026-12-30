@@ -231,9 +231,9 @@ ThreatInfo MassDeleteDetector::analyze(const SyncFileItem &item,
                                  .arg(deleteCount);
     } else if (rate > m_rateLimit) {
         result.level = ThreatLevel::High;
-        result.description = QStringLiteral("High deletion rate: %.1f files/sec (limit: %.1f)")
-                                 .arg(rate)
-                                 .arg(m_rateLimit);
+        result.description = QStringLiteral("High deletion rate: %1 files/sec (limit: %2)")
+                                 .arg(rate, 0, 'f', 1)
+                                 .arg(m_rateLimit, 0, 'f', 1);
     } else if (deleteCount >= m_threshold * 0.5) {
         result.level = ThreatLevel::Medium;
         result.description = QStringLiteral("Medium: %1 files deleted in short window")

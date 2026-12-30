@@ -50,7 +50,7 @@ param(
     [string]$Mode = "seed",
     [int]$Count = 0,
 
-    # -Test only: ctest regex (default: the three Kill Switch suites)
+    # -Test only: ctest regex (default: all the Kill Switch suites)
     [string]$TestFilter = "KillSwitch|FormatSignature|ThreatLogger",
 
     [string]$QtPath = ""
@@ -310,7 +310,7 @@ function Step-Update {
     }
 
     Invoke-WithRetry -What "git fetch" -Action {
-        Invoke-Native "git" @("fetch", "origin", $Branch) -FailureHint "Check your network / proxy, and that the branch exists on https://github.com/jlacerte/nextcloud-sentinel"
+        Invoke-Native "git" @("fetch", "origin", $Branch) -FailureHint "Check your network / proxy, and that the branch exists on https://github.com/jlacerte/cardea-sentinelle"
     }
 
     if ($current -ne $Branch) {
