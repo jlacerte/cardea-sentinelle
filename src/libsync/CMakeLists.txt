@@ -186,6 +186,8 @@ set(libsync_SRCS
     killswitch/detectors/canarydetector.cpp
     killswitch/detectors/emptiedfiledetector.h
     killswitch/detectors/emptiedfiledetector.cpp
+    killswitch/detectors/base64detector.h
+    killswitch/detectors/base64detector.cpp
     killswitch/detectors/patterndetector.h
     killswitch/detectors/patterndetector.cpp
     killswitch/detectors/formatsignaturedetector.h

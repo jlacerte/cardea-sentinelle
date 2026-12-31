@@ -22,6 +22,7 @@ Kill Switch uses several detection methods, among them:
 | **PatternDetector** | Ransomware file extensions (.locked, .encrypted, etc.) and ransom notes | Fastest |
 | **CanaryDetector** | Modifications to trap files, created automatically or placed by you | Fast |
 | **EmptiedFileDetector** | Existing files cut down to 0 bytes (5 within the time window) | Fastest |
+| **Base64Detector** | Existing files whose whole content became base64 text (1 photo or document, or 5 text files within the time window) | Fast |
 | **MassDeleteDetector** | Bulk file deletions exceeding thresholds | Fast |
 | **EntropyDetector** | Files with unusually high randomness (encrypted data) | Slower |
 

@@ -44,6 +44,7 @@
 #include "libsync/killswitch/detectors/entropydetector.h"
 #include "libsync/killswitch/detectors/canarydetector.h"
 #include "libsync/killswitch/detectors/emptiedfiledetector.h"
+#include "libsync/killswitch/detectors/base64detector.h"
 #include "libsync/killswitch/detectors/patterndetector.h"
 #include "libsync/killswitch/detectors/formatsignaturedetector.h"
 #include "libsync/killswitch/threatlogger.h"
@@ -519,6 +520,8 @@ void Application::setupAccountsAndFolders()
     killSwitch->registerDetector(std::make_shared<MassDeleteDetector>());
     // Size comparison only
     killSwitch->registerDetector(std::make_shared<EmptiedFileDetector>());
+    // Reads the first 4 KB of modified files, rarely more
+    killSwitch->registerDetector(std::make_shared<Base64Detector>());
     // 5. FormatSignatureDetector - reads the first 4 KB and the tail of the file
     killSwitch->registerDetector(std::make_shared<FormatSignatureDetector>());
     killSwitch->registerDetector(std::make_shared<EntropyDetector>());
@@ -631,7 +634,7 @@ void Application::setupAccountsAndFolders()
         }
     }
 
-    qCInfo(lcApplication) << "Kill Switch protection initialized with 6 detectors, backup action, and notifications";
+    qCInfo(lcApplication) << "Kill Switch protection initialized with 7 detectors, backup action, and notifications";
 
     ConfigFile configFile;
     configFile.setMigrationPhase(ConfigFile::MigrationPhase::SetupUsers);

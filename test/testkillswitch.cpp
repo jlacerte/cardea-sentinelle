@@ -18,6 +18,7 @@
 #include "libsync/killswitch/detectors/massdeletedetector.h"
 #include "libsync/killswitch/detectors/entropydetector.h"
 #include "libsync/killswitch/detectors/canarydetector.h"
+#include "libsync/killswitch/detectors/base64detector.h"
 #include "libsync/killswitch/detectors/emptiedfiledetector.h"
 #include "libsync/killswitch/detectors/patterndetector.h"
 #include "libsync/killswitch/actions/backupaction.h"
@@ -2625,6 +2626,140 @@ private slots:
         KillSwitchManager::Event event;
         event.timestamp = QDateTime::currentDateTime().addSecs(1);
         QCOMPARE(level(emptied(QStringLiteral("f.docx")), {event}), ThreatLevel::None);
+    }
+
+    // ==================== Content replaced by base64 ====================
+
+    void testBase64Content_data()
+    {
+        QTest::addColumn<QByteArray>("content");
+        QTest::addColumn<bool>("expected");
+
+        const auto random = [](int size) {
+            QByteArray data(size, Qt::Uninitialized);
+            for (char &c : data) {
+                c = static_cast<char>(QRandomGenerator::global()->bounded(256));
+            }
+            return data;
+        };
+        const auto wrapped = [](const QByteArray &text, int length, const QByteArray &lineBreak) {
+            QByteArray result;
+            for (qsizetype i = 0; i < text.size(); i += length) {
+                result += text.mid(i, length) + lineBreak;
+            }
+            return result;
+        };
+        const auto utf16 = [](const QByteArray &text, bool bigEndian) {
+            QByteArray result = bigEndian ? QByteArray("\xFE\xFF") : QByteArray("\xFF\xFE");
+            for (const char c : text) {
+                result += bigEndian ? '\0' : c;
+                result += bigEndian ? c : '\0';
+            }
+            return result;
+        };
+
+        const QByteArray base64 = random(60000).toBase64();
+        QTest::newRow("one line") << base64 << true;
+        QTest::newRow("smallest") << random(192).toBase64() << true;
+        QTest::newRow("a little over one block") << random(3100).toBase64() << true;
+        QTest::newRow("lines of 76, CRLF") << wrapped(base64, 76, "\r\n") << true;
+        QTest::newRow("lines of 64") << wrapped(base64, 64, "\n") << true;
+        QTest::newRow("URL-safe") << random(60000).toBase64(QByteArray::Base64UrlEncoding) << true;
+        QTest::newRow("UTF-8 BOM") << "\xEF\xBB\xBF" + base64 << true;
+        QTest::newRow("UTF-16 LE") << utf16(base64, false) << true;
+        QTest::newRow("UTF-16 BE") << utf16(base64, true) << true;
+        QTest::newRow("UTF-16 LE, odd size") << utf16(base64, false) + '\0' << true;
+
+        QTest::newRow("empty") << QByteArray() << false;
+        QTest::newRow("too small to tell") << random(100).toBase64() << false;
+        QTest::newRow("random bytes") << random(60000) << false;
+        QTest::newRow("hexadecimal") << random(30000).toHex() << false;
+        QTest::newRow("prose") << QByteArray("The quarterly figures were discussed. ").repeated(500) << false;
+        QTest::newRow("words, one per line") << QByteArray("quarterly\nfigures\nReport\ndiscussed\n").repeated(500) << false;
+        QTest::newRow("identifiers, one per line") << wrapped(base64, 11, "\n") << false;
+        QTest::newRow("base64 of a text") << QByteArray("The quarterly figures were discussed. ").repeated(500).toBase64() << false;
+        QTest::newRow("key with a header") << "-----BEGIN PRIVATE KEY-----\n" + wrapped(base64, 64, "\n") << false;
+        QTest::newRow("SVG with a picture") << "<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"data:image/png;base64," + base64 + "\"/></svg>" << false;
+        QTest::newRow("base64, then prose") << base64 + QByteArray("The quarterly figures were discussed. ").repeated(500) << false;
+    }
+
+    void testBase64Content()
+    {
+        QFETCH(QByteArray, content);
+        QFETCH(bool, expected);
+
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("file"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), content.size());
+        file.close();
+        QCOMPARE(Base64Detector::isBase64File(path), expected);
+    }
+
+    void testBase64Detector()
+    {
+        QTemporaryDir dir;
+        AnalysisContext context;
+        context.localRootPath = dir.path();
+        Base64Detector detector;
+
+        QByteArray random(3000, Qt::Uninitialized);
+        for (char &c : random) {
+            c = static_cast<char>(QRandomGenerator::global()->bounded(256));
+        }
+        const auto replaced = [&](const QString &name) {
+            QFile file(dir.filePath(name));
+            if (!file.open(QIODevice::WriteOnly) || file.write(random.toBase64()) != 4000) {
+                qWarning() << "Cannot write" << name;
+            }
+            SyncFileItem item;
+            item._instruction = CSYNC_INSTRUCTION_SYNC;
+            item._direction = SyncFileItem::Up;
+            item._type = ItemTypeFile;
+            item._file = name;
+            item._size = 4000;
+            item._previousSize = 1000;
+            return item;
+        };
+        const auto level = [&](const SyncFileItem &item, const QVector<KillSwitchManager::Event> &events = {}) {
+            return detector.analyze(item, events, context).level;
+        };
+
+        // A format with a signature is never base64
+        QCOMPARE(level(replaced(QStringLiteral("photo.jpg"))), ThreatLevel::High);
+        detector.reset();
+
+        // The same file again and again is one file
+        for (int i = 0; i < 20; ++i) {
+            QCOMPARE(level(replaced(QStringLiteral("a.txt"))), ThreatLevel::None);
+        }
+        QCOMPARE(level(replaced(QStringLiteral("b.unknown"))), ThreatLevel::None);
+        QCOMPARE(level(replaced(QStringLiteral("c.csv"))), ThreatLevel::Medium);
+        QCOMPARE(level(replaced(QStringLiteral("d.md"))), ThreatLevel::Medium);
+
+        // None of these was replaced
+        auto item = replaced(QStringLiteral("e.jpg"));
+        item._instruction = CSYNC_INSTRUCTION_NEW;
+        QCOMPARE(level(item), ThreatLevel::None);
+        item = replaced(QStringLiteral("e.jpg"));
+        item._direction = SyncFileItem::Down;
+        QCOMPARE(level(item), ThreatLevel::None);
+        item = replaced(QStringLiteral("e.jpg"));
+        item._previousSize = 0;
+        QCOMPARE(level(item), ThreatLevel::None);
+        // Base64 is normal here
+        QCOMPARE(level(replaced(QStringLiteral("contract.pdf.p7m"))), ThreatLevel::None);
+        QCOMPARE(level(replaced(QStringLiteral("server.crt"))), ThreatLevel::None);
+
+        const ThreatInfo fifth = detector.analyze(replaced(QStringLiteral("e.txt")), {}, context);
+        QCOMPARE(fifth.level, ThreatLevel::High);
+        QCOMPARE(fifth.affectedFiles.size(), 5);
+
+        // Files from before the oldest event of the window do not count
+        KillSwitchManager::Event event;
+        event.timestamp = QDateTime::currentDateTime().addSecs(1);
+        QCOMPARE(level(replaced(QStringLiteral("f.txt")), {event}), ThreatLevel::None);
     }
 
     void testTimeWindow_Expiration()
