@@ -34,7 +34,7 @@ We're building something new: a Nextcloud sync client that fights back against r
 | Windows build pipeline | ✅ Complete |
 | Linux build pipeline | ✅ Complete |
 | Android client | ⏳ Planned |
-| macOS native build | ⏳ Planned |
+| macOS build pipeline (test client, Apple Silicon) | ✅ Complete |
 | Production release | ⏳ Planned |
 
 ### What Works Today
@@ -46,7 +46,7 @@ We're building something new: a Nextcloud sync client that fights back against r
 
 ### What's Coming
 
-- Pre-built installers for Windows/macOS/Linux
+- Pre-built installers for Windows/macOS/Linux ([what is missing](docs/PLAN-VERSION-FINALE.md))
 - Android app with Kill Switch protection
 - Cloud-based threat intelligence
 - Enterprise management console
@@ -191,6 +191,10 @@ The `Linux Sentinel Dev AppImage` workflow publishes a ready-to-run test client 
 #### Linux (build in Docker)
 
 The Linux CI builds inside the upstream `continuous-integration-client-qt6` container; see `.github/workflows/linux-sentinel-ci.yml` for the exact CMake invocation (Qt 6.8, ECM, KF6).
+
+#### macOS (ready to run, no build needed)
+
+The `macOS CI` workflow publishes an unsigned test client for Apple Silicon that keeps its own configuration folder. See [GUIDE-INSTALL-MAC.md](GUIDE-INSTALL-MAC.md).
 
 #### Full Build Instructions
 

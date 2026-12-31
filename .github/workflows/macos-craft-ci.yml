@@ -6,6 +6,9 @@ name: macOS CI
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  push:
+    branches: [master]
+  workflow_dispatch:
 
 jobs:
   setup_craft:
@@ -110,3 +113,84 @@ jobs:
       CRAFT_MASTER_LOCATION: ${{ needs.setup_craft.outputs.CRAFT_MASTER_LOCATION }}
       PYTHON_VERSION: ${{ needs.setup_craft.outputs.PYTHON_VERSION }}
       buildFileProviderModule: ${{ matrix.buildFileProviderModule }}
+
+  # Ready-to-run macOS test client. NEXTCLOUD_DEV=ON gives it its own name, bundle identifier,
+  # configuration folder and login item, so it can live next to the official client.
+  dev_package:
+    name: Build macOS Dev package
+    needs: setup_craft
+    timeout-minutes: 60
+    runs-on: macos-15
+    permissions:
+      contents: read
+    env:
+      CRAFT_TARGET: ${{ needs.setup_craft.outputs.CRAFT_TARGET }}
+      CRAFT_MASTER_LOCATION: ${{ needs.setup_craft.outputs.CRAFT_MASTER_LOCATION }}
+      CRAFT_MASTER_CONFIG: ${{ needs.setup_craft.outputs.CRAFT_MASTER_CONFIG }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Select Xcode 16.3
+        run: sudo xcode-select -s /Applications/Xcode_16.3.app/Contents/Developer
+
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: ${{ needs.setup_craft.outputs.PYTHON_VERSION }}
+
+      - name: Install Homebrew dependencies
+        run: brew install homebrew/cask/inkscape
+
+      - name: Restore cached Craft directories
+        uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: |
+            ${{ env.CRAFT_MASTER_LOCATION }}
+            ${{ github.workspace }}/craft-clone
+            ${{ github.workspace }}/${{ env.CRAFT_TARGET }}
+          key: ${{ runner.os }}-craft-${{ hashFiles(env.CRAFT_MASTER_CONFIG) }}
+          fail-on-cache-miss: true
+
+      # BUILD_UPDATER=OFF: the update server only knows the official client.
+      # BUILD_SHELL_INTEGRATION=OFF: the Finder extension needs an Apple developer account.
+      - name: Build the Dev variant
+        run: |
+          python "$CRAFT_MASTER_LOCATION/CraftMaster.py" --config "$CRAFT_MASTER_CONFIG" --target "$CRAFT_TARGET" -c \
+            --options "nextcloud-client.srcDir=$GITHUB_WORKSPACE" \
+            --options nextcloud-client.devMode=True \
+            --options nextcloud-client.buildFileProviderModule=False \
+            --options "nextcloud-client.args=-DBUILD_UPDATER=OFF -DBUILD_SHELL_INTEGRATION=OFF" \
+            nextcloud-client
+
+      - name: Package
+        run: ./admin/osx/package-dev.sh "$GITHUB_WORKSPACE/$CRAFT_TARGET" "$RUNNER_TEMP/nextclouddev-macos-arm64.dmg"
+
+      - name: Upload package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: nextclouddev-macos-arm64
+          path: ${{ runner.temp }}/nextclouddev-macos-arm64.dmg
+          if-no-files-found: error
+          compression-level: 0 # the disk image is already compressed
+
+  # On another machine, without Craft: a library missing from the package shows here.
+  dev_smoke_test:
+    name: Start macOS Dev package
+    needs: dev_package
+    timeout-minutes: 20
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: nextclouddev-macos-arm64
+          path: package
+
+      - name: Start it next to an official configuration
+        run: ./admin/osx/smoke-test-dev.sh package/nextclouddev-macos-arm64.dmg
