@@ -116,6 +116,8 @@ SyncEngine::SyncEngine(AccountPtr account,
                 this, &SyncEngine::slotKillSwitchTriggered);
         connect(killSwitch, &KillSwitchManager::threatDetected,
                 this, &SyncEngine::slotKillSwitchThreatDetected);
+        connect(killSwitch, &KillSwitchManager::syncResumed,
+                this, [this] { _killSwitchWasReset = true; });
         qCInfo(lcEngine) << "Nextcloud Sentinel: Kill Switch protection enabled for" << localPath;
     } else {
         qCInfo(lcEngine) << "Nextcloud Sentinel: no Kill Switch manager, protection disabled for" << localPath;
@@ -1178,10 +1180,20 @@ bool SyncEngine::handleMassDeletion()
     return false;
 }
 
+namespace {
+// Journal key: the canary files in the root of the sync folder are in place.
+// Kept in the journal so that a file removed while the client was closed is
+// noticed, and forgotten together with the folder.
+const auto canariesInPlaceKey = QStringLiteral("killswitch_canaries");
+}
+
 // Nextcloud Sentinel - Kill Switch Analysis
 void SyncEngine::startKillSwitchAnalysis()
 {
     auto *killSwitch = KillSwitchManager::instance();
+    if (killSwitch && !(killSwitch->isEnabled() && killSwitch->autoCanaries())) {
+        removeCanaries();
+    }
     if (!killSwitch || !killSwitch->isEnabled()) {
         continueAfterKillSwitchAnalysis();
         return;
@@ -1211,7 +1223,26 @@ void SyncEngine::startKillSwitchAnalysis()
         qCInfo(lcEngine) << "Sentinel: Analysis complete" << _stopWatch.addLapTime(QStringLiteral("Kill Switch Analysis Finished")) << "ms";
         continueAfterKillSwitchAnalysis();
     });
+    if (killSwitch->autoCanaries()) {
+        const bool wereInPlace = _journal->keyValueStoreGetInt(canariesInPlaceKey, 0) != 0;
+        connect(_killSwitchAnalysis, &KillSwitchAnalysisJob::canariesChecked, this, [this, wereInPlace](bool inPlace) {
+            _killSwitchWasReset = false;
+            if (inPlace != wereInPlace) {
+                _journal->keyValueStoreSet(canariesInPlaceKey, inPlace ? 1 : 0);
+            }
+        });
+        _killSwitchAnalysis->enableCanaries(wereInPlace, _killSwitchWasReset);
+    }
     _killSwitchAnalysis->start();
+}
+
+void SyncEngine::removeCanaries()
+{
+    // Turned off: clean up once
+    if (_journal->keyValueStoreGetInt(canariesInPlaceKey, 0) != 0) {
+        CanaryFiles::remove(_localPath);
+        _journal->keyValueStoreSet(canariesInPlaceKey, 0);
+    }
 }
 
 void SyncEngine::cancelKillSwitchAnalysis()

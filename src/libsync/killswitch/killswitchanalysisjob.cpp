@@ -42,11 +42,23 @@ KillSwitchAnalysisJob::KillSwitchAnalysisJob(KillSwitchManager *manager, const S
         _batchStart = _next;
         analyzeReadItems();
     });
+    connect(&_canaryWatcher, &QFutureWatcherBase::finished, this, [this] {
+        if (_running) {
+            canariesRead(_canaryWatcher.result());
+        }
+    });
 }
 
 KillSwitchAnalysisJob::~KillSwitchAnalysisJob()
 {
     cancel();
+}
+
+void KillSwitchAnalysisJob::enableCanaries(bool rootWasComplete, bool forgive)
+{
+    _useCanaries = true;
+    _rootCanariesWereComplete = rootWasComplete;
+    _forgiveCanaries = forgive;
 }
 
 void KillSwitchAnalysisJob::start()
@@ -55,6 +67,48 @@ void KillSwitchAnalysisJob::start()
     _running = true;
     _manager->beginAnalysisRun();
     _readers = _manager->contentReaders();
+    if (_useCanaries) {
+        checkCanaries();
+    } else {
+        readNextFiles();
+    }
+}
+
+void KillSwitchAnalysisJob::checkCanaries()
+{
+    // In Protect mode damaged canaries stay as they are until the reset, as
+    // evidence. In Audit mode there is no reset, and each run would report the
+    // same ones again.
+    const bool repair = _forgiveCanaries || _manager->mode() == KillSwitchMode::Audit;
+    _canaryWatcher.setFuture(QtConcurrent::run(&CanaryFiles::check, _context.localRootPath, _rootCanariesWereComplete,
+        repair ? CanaryFiles::OnDamage::Repair : CanaryFiles::OnDamage::Keep));
+}
+
+void KillSwitchAnalysisJob::canariesRead(const CanaryFiles::Report &report)
+{
+    if (!_manager) {
+        finish(true);
+        return;
+    }
+    if (!report.damaged.isEmpty() && !_forgiveCanaries) {
+        ThreatInfo threat;
+        threat.level = ThreatLevel::Critical;
+        threat.detectorName = QStringLiteral("CanaryDetector");
+        threat.description = QStringLiteral("Trap file modified or removed: %1. Nobody should touch it, so a program may be "
+                                            "damaging your files. If you did it yourself, reset the Kill Switch and "
+                                            "the file will be created again.")
+                                 .arg(report.damaged.constFirst());
+        threat.affectedFiles = report.damaged;
+        const bool blocked = _manager->reportThreat(threat);
+        if (!_running) {
+            return; // The switch tripped, and the sync engine cancelled us
+        }
+        if (blocked) {
+            finish(true);
+            return;
+        }
+    }
+    emit canariesChecked(report.rootComplete);
     readNextFiles();
 }
 

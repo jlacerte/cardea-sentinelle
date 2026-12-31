@@ -270,6 +270,17 @@ public:
     void endAnalysisRun();
 
     /**
+     * @brief Report a threat that was found without a sync item
+     *
+     * Handled exactly like the finding of a detector: listed, announced, and
+     * the switch trips if the level is High or Critical.
+     *
+     * @return true if the sync must not go on (never in Audit mode, unless the
+     *         switch was already tripped in Protect mode)
+     */
+    bool reportThreat(ThreatInfo threat);
+
+    /**
      * @brief Manually trigger the kill switch
      * @param reason The reason for triggering
      */
@@ -305,6 +316,16 @@ public:
     void addCanaryFile(const QString &filename);
     void removeCanaryFile(const QString &filename);
     QStringList canaryFiles() const { return m_canaryFiles; }
+
+    /**
+     * @brief Whether every sync folder gets its own trap files, see CanaryFiles
+     *
+     * Off by default, so that only the desktop client creates files in the
+     * folders of the user. Read at the start of each sync run.
+     */
+    void setAutoCanaries(bool enabled);
+    bool autoCanaries() const;
+
     void setAutoBackup(bool enabled);
     bool autoBackup() const { return m_autoBackup; }
 
@@ -329,6 +350,7 @@ private slots:
 
 private:
     void executeActions(const ThreatInfo &threat);
+    void recordThreat(ThreatInfo &threat);
     void recordAuditTrigger(const ThreatInfo &threat);
     void recordEvent(const QString &eventType, const QString &path);
 
@@ -362,6 +384,7 @@ private:
     double m_entropyThreshold = 7.5;
     QStringList m_canaryFiles;
     bool m_autoBackup = true;
+    bool m_autoCanaries = false;
 };
 
 } // namespace OCC

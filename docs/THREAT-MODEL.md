@@ -69,12 +69,14 @@ rules, from the detector headers:
   number is gone and whose header is random (`FormatSignatureDetector`), a
   text file whose content is random (`EntropyDetector`), a known double
   extension such as `.pdf.locked` or a ransom note (`PatternDetector`), any
-  change to a canary (`CanaryDetector`).
+  change to a canary (`CanaryDetector`, and `CanaryFiles` for the ones the
+  client creates itself).
 - **Counted inside the window** (default 60 s, `timeWindow`): random
   per-victim extensions without a corroborating delete (Medium, High at 3),
   new files whose content does not match their extension and tail-only
   damage (Medium, High at 3), unknown-type files at ciphertext entropy
-  (Medium, High at 3, Critical at 6), deletions (trigger at the threshold,
+  (Medium, High at 3, Critical at 6), existing files cut down to 0 bytes
+  (`EmptiedFileDetector`: Medium at 3, High at 5, Critical at 10), deletions (trigger at the threshold,
   default 10).
 
 Measured by `test/testkillswitchscenarios.cpp` (five detectors, default
@@ -90,6 +92,7 @@ settings; "files damaged" = files already encrypted when the switch tripped):
 | Delete and recreate as `.locked` | yes | 0 |
 | Ransom note dropped | yes, Critical | immediate |
 | Canary touched | yes, Critical | immediate |
+| Files emptied to 0 bytes, same names (Anubis, wipe mode) | yes | 4 |
 | Mass deletion (default threshold) | yes | 10th deletion trips |
 | Chunks sparing header and tail (probe 4b) | yes | 2 (structured formats; not a chunk inside one mdat or PNG IDAT blob) |
 | Tail-only on jpg/mp4/txt/csv (probe 5b) | yes | 2 |
@@ -130,7 +133,7 @@ impact is on the server copy.
 | Erase the persisted trigger | Delete `triggered`/`pausedFolders` from `[KillSwitch]`, clear the folders' `paused` flags, relaunch: `restorePersistedState()` re-arms only when `triggered` is true. Useful after a trip; before one, the row above is simpler. | low | total, after a trip | not implemented; #16 (signed state) |
 | Kill the client | While the client is dead nothing is uploaded, so the server copy is safe. On relaunch without edits a persisted trip re-arms, and an undetected attack is seen in full on the first run and trips with nothing uploaded. | high (families routinely kill backup and sync agents) | none for the server copy by itself; matters only combined with the edits above | by design: fail closed (`SentinelController` constructor) |
 | Pause the folders | Set `paused=true` on the folder definitions or drive the UI. Equivalent to killing the client: no upload, nothing gained; unpausing lets the next run trip. | low | none for the server copy | not needed |
-| Avoid the canaries | Canary *names* sit in `canaryFiles` in the same file; defaults (`_canary.txt`, `.canary`, `zzz_canary.txt`, `DO_NOT_DELETE.sentinel`, `.killswitch_canary`) are in `canarydetector.cpp`; Sentinel does not create the files. An attacker skips those names. Deleting or renaming them does *not* help: REMOVE or RENAME on a canary is Critical. | medium for a targeted tool, nil for commodity families | the canary signal is silenced; four detectors remain | not planned; one signal among five |
+| Avoid the canaries | Canary *names* sit in `canaryFiles` in the same file; defaults (`_canary.txt`, `.canary`, `zzz_canary.txt`, `DO_NOT_DELETE.sentinel`, `.killswitch_canary`) are in `canarydetector.cpp`; the client also creates files named `.cardea-sentinelle-ne-pas-modifier.*` (`canaryfiles.cpp`) and compares them on disk at the start of each run. An attacker skips those names, or turns `autoCanaries` off in the same file. Deleting or renaming them does *not* help: REMOVE or RENAME on a canary is Critical. | medium for a targeted tool, nil for commodity families | the canary signal is silenced; five detectors remain | not planned; one signal among six |
 | Chunks sparing header and structural tail | `FormatSignatureDetector::checkFile` reads the first 4 KB, the tail and up to 16 sampled 4 KB windows, and walks the format's structure (JPEG markers, ZIP local headers, PDF xref objects, MP4 atom chain, MP3 frames). Probe 4b trips by the 3rd file. Blind spots: a chunk that lands inside one mdat atom, one PNG IDAT run, one PDF image stream or compressed ZIP entry data; PDFs with a cross-reference stream; formats with only a magic number (gif, webp, tiff, OLE2, gz, 7z). `EntropyDetector::isNormallyHighEntropy` still skips compressed formats by extension. | medium: Play/RansomHub-style chunking exists; the surveyed implementations start at offset 0 and are caught by the header check anyway | high for the blind-spot files: uploaded; server versions hold the originals until purged | #7: sampled structure walk implemented; validated on synthetic files only, a real-document corpus is pending |
 | Tail-only damage on trailer-less formats | `.jpg`, `.mp4`, `.mp3` have no mandatory trailer and are entropy-whitelisted; the sampled windows include the file end, so the structure walk sees the broken JPEG grammar, MP4 atom chain or MP3 frame chain. Probe 5b trips by the 3rd file. | low: no surveyed family does this | high only for a tail inside a single mdat atom | #8: covered by the same walk; same corpus caveat |
 | Slow encryption below the thresholds | `KillSwitchManager::onWindowTimeout` drops events older than `timeWindow` every second, as do the detectors' own 60 s windows: two counted hits a minute never reach High. The single-file rules are unaffected, so the slow attacker is confined to signature-less files (`.bin`, `.dat`, `.tar`...), new files with a wrong signature, tail-only and middle-chunk damage, and renames that keep the original intact. | low: commodity families optimise for speed | partial, those file classes only | not planned; `timeWindow` is configurable at the price of false positives |

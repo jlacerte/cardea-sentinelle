@@ -19,6 +19,7 @@
 #include "syncresult.h"
 #include "clientproxy.h"
 #include "syncengine.h"
+#include "libsync/killswitch/canaryfiles.h"
 #include "syncrunfilelog.h"
 #include "socketapi/socketapi.h"
 #include "theme.h"
@@ -1074,6 +1075,9 @@ void Folder::wipeForRemoval()
         qCCritical(lcFolder) << "db files are not going to be deleted, sync folder could not be found at" << path();
         return;
     }
+
+    // The folder is not protected anymore, so the trap files have no use
+    CanaryFiles::remove(path());
 
     // Remove db and temporaries
     QString stateDbFile = _engine->journal()->databaseFilePath();

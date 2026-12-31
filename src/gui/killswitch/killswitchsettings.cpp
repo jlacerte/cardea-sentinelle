@@ -75,6 +75,8 @@ void KillSwitchSettings::setupConnections()
             this, &KillSwitchSettings::slotEntropyThresholdChanged);
 
     // Canary file management
+    connect(_ui->autoCanariesCheckBox, &QCheckBox::toggled,
+            this, &KillSwitchSettings::slotAutoCanariesToggled);
     connect(_ui->addCanaryButton, &QPushButton::clicked,
             this, &KillSwitchSettings::slotAddCanaryFile);
     connect(_ui->removeCanaryButton, &QPushButton::clicked,
@@ -120,6 +122,7 @@ void KillSwitchSettings::loadSettings()
     _ui->entropyThresholdSpinBox->setValue(settings->value(QStringLiteral("entropyThreshold"), 7.5).toDouble());
 
     // Load canary files
+    _ui->autoCanariesCheckBox->setChecked(settings->value(QStringLiteral("autoCanaries"), true).toBool());
     _ui->canaryListWidget->clear();
     QStringList defaultCanaryFiles = {QStringLiteral("_canary.txt"), QStringLiteral(".canary"), QStringLiteral("zzz_canary.txt")};
     QStringList canaryFiles = settings->value(QStringLiteral("canaryFiles"), defaultCanaryFiles).toStringList();
@@ -153,6 +156,7 @@ void KillSwitchSettings::saveSettings()
     settings->setValue(QStringLiteral("entropyThreshold"), _ui->entropyThresholdSpinBox->value());
 
     // Save canary files
+    settings->setValue(QStringLiteral("autoCanaries"), _ui->autoCanariesCheckBox->isChecked());
     QStringList canaryFiles;
     for (int i = 0; i < _ui->canaryListWidget->count(); ++i) {
         canaryFiles << _ui->canaryListWidget->item(i)->text();
@@ -304,6 +308,14 @@ void KillSwitchSettings::slotEntropyThresholdChanged(double value)
     if (!_applyingPreset && !_loading) {
         updatePresetComboBox();
     }
+}
+
+void KillSwitchSettings::slotAutoCanariesToggled(bool enabled)
+{
+    if (auto *manager = KillSwitchManager::instance()) {
+        manager->setAutoCanaries(enabled);
+    }
+    saveSettings();
 }
 
 void KillSwitchSettings::slotAddCanaryFile()

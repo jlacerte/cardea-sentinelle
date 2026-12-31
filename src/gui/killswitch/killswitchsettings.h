@@ -52,6 +52,7 @@ private slots:
     void slotDeleteThresholdChanged(int value);
     void slotTimeWindowChanged(int value);
     void slotEntropyThresholdChanged(double value);
+    void slotAutoCanariesToggled(bool enabled);
     void slotAddCanaryFile();
     void slotRemoveCanaryFile();
     void slotResetKillSwitch();

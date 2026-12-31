@@ -174,6 +174,8 @@ set(libsync_SRCS
     killswitch/killswitchmanager.cpp
     killswitch/killswitchanalysisjob.h
     killswitch/killswitchanalysisjob.cpp
+    killswitch/canaryfiles.h
+    killswitch/canaryfiles.cpp
     killswitch/eventcursor.h
     killswitch/threatdetector.h
     killswitch/detectors/massdeletedetector.h
@@ -182,6 +184,8 @@ set(libsync_SRCS
     killswitch/detectors/entropydetector.cpp
     killswitch/detectors/canarydetector.h
     killswitch/detectors/canarydetector.cpp
+    killswitch/detectors/emptiedfiledetector.h
+    killswitch/detectors/emptiedfiledetector.cpp
     killswitch/detectors/patterndetector.h
     killswitch/detectors/patterndetector.cpp
     killswitch/detectors/formatsignaturedetector.h
