@@ -119,6 +119,10 @@ set(client_SRCS
     killswitch/threathistorydialog.cpp
     killswitch/sentinelcontroller.h
     killswitch/sentinelcontroller.cpp
+    depositbackup/depositbackupcontroller.h
+    depositbackup/depositbackupcontroller.cpp
+    depositbackup/depositbackupsettings.h
+    depositbackup/depositbackupsettings.cpp
     legalnotice.h
     legalnotice.cpp
     ignorelisteditor.h

@@ -10,6 +10,8 @@ on:
     paths:
       - 'src/libsync/killswitch/**'
       - 'src/gui/killswitch/**'
+      - 'src/libsync/depositbackup/**'
+      - 'src/gui/depositbackup/**'
       - 'src/gui/application.cpp'
       - 'src/gui/application.h'
       - 'src/libsync/syncengine.cpp'
@@ -26,6 +28,8 @@ on:
     paths:
       - 'src/libsync/killswitch/**'
       - 'src/gui/killswitch/**'
+      - 'src/libsync/depositbackup/**'
+      - 'src/gui/depositbackup/**'
       - 'src/gui/application.cpp'
       - 'src/gui/application.h'
       - 'src/libsync/syncengine.cpp'
@@ -185,7 +189,7 @@ jobs:
           Write-Host "::group::Run Kill Switch Tests"
 
           # Run Kill Switch specific tests
-          ctest -R "KillSwitch|FormatSignature|ThreatLogger" --output-on-failure --timeout 300
+          ctest -R "KillSwitch|FormatSignature|ThreatLogger|DepositBackup" --output-on-failure --timeout 300
           $killSwitchResult = $LASTEXITCODE
 
           Write-Host "::endgroup::"

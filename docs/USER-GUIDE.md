@@ -130,6 +130,31 @@ If this file changes, sync will be paused.
 
 ---
 
+## Backing Up Without Synchronizing
+
+**Settings > Backup** sends a copy of the files you choose to Nextcloud when you click **Back up now**. Nothing is synchronized: what happens to your files afterwards never reaches the copies.
+
+It works with a *File drop* link. The computer can add files through it, but not read, change or delete them, and neither can ransomware running on it.
+
+### Setting It Up (Nextcloud 32 or later)
+
+1. Create a Nextcloud account used only for backups, with a quota.
+2. From **another device**, sign in to that account, create a folder and share it by link. Set the permissions to **File drop** and add a password.
+3. In **Settings > Backup**, enter the link and its password. A link that can read the folder is refused.
+4. Add files or folders, then click **Back up now**.
+
+Never enter the password of the backup account on the protected computer.
+
+### Good to Know
+
+- Each backup is complete and goes into a new folder named after the date and the computer. Delete old ones from the backup account.
+- Files that look encrypted are listed before anything is sent. You decide whether to go on.
+- To get files back, sign in to the backup account from a clean device.
+- A server that uses a self-signed certificate is not supported yet.
+- This does not protect against the loss of the server itself.
+
+---
+
 ## Dashboard
 
 Access the Kill Switch Dashboard from Settings to view:

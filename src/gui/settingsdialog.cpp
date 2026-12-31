@@ -19,6 +19,7 @@
 
 // Nextcloud Sentinel - Kill Switch
 #include "killswitch/killswitchsettings.h"
+#include "depositbackup/depositbackupsettings.h"
 
 #include <QLabel>
 #include <QStandardItemModel>
@@ -139,6 +140,14 @@ SettingsDialog::SettingsDialog(ownCloudGui *gui, QWidget *parent)
     _ui->stack->addWidget(killSwitchSettings);
     connect(this, &SettingsDialog::styleChanged, killSwitchSettings, &KillSwitchSettings::slotStyleChanged);
     _actionGroupWidgets.insert(killSwitchAction, killSwitchSettings);
+
+    // Nextcloud Sentinel - Backup without synchronization
+    QAction *backupAction = createColorAwareAction(QLatin1String(":/client/theme/chevron-double-up.svg"), tr("Backup"));
+    _actionGroup->addAction(backupAction);
+    _toolBar->addAction(backupAction);
+    auto *backupSettings = new DepositBackupSettings;
+    _ui->stack->addWidget(backupSettings);
+    _actionGroupWidgets.insert(backupAction, backupSettings);
 
     const auto accountsList = AccountManager::instance()->accounts();
     for (const auto &account : accountsList) {

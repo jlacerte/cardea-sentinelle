@@ -189,6 +189,12 @@ set(libsync_SRCS
     killswitch/threatlogger.h
     killswitch/threatlogger.cpp
     killswitch/alertthrottle.h
+    depositbackup/depositlink.h
+    depositbackup/depositlink.cpp
+    depositbackup/depositbackupplan.h
+    depositbackup/depositbackupplan.cpp
+    depositbackup/depositbackupjob.h
+    depositbackup/depositbackupjob.cpp
 )
 
 if (WIN32)
