@@ -962,6 +962,7 @@ void SyncEngine::slotPropagationFinished(OCC::SyncFileItem::Status status)
 void SyncEngine::finalize(bool success)
 {
     cancelKillSwitchAnalysis();
+    cancelMalwareScan();
     setSingleItemDiscoveryOptions({});
 
     qCInfo(lcEngine) << "Sync run took " << _stopWatch.addLapTime(QLatin1String("Sync Finished")) << "ms";
@@ -1195,7 +1196,7 @@ void SyncEngine::startKillSwitchAnalysis()
         removeCanaries();
     }
     if (!killSwitch || !killSwitch->isEnabled()) {
-        continueAfterKillSwitchAnalysis();
+        startMalwareScan();
         return;
     }
 
@@ -1221,7 +1222,7 @@ void SyncEngine::startKillSwitchAnalysis()
             return;
         }
         qCInfo(lcEngine) << "Sentinel: Analysis complete" << _stopWatch.addLapTime(QStringLiteral("Kill Switch Analysis Finished")) << "ms";
-        continueAfterKillSwitchAnalysis();
+        startMalwareScan();
     });
     if (killSwitch->autoCanaries()) {
         const bool wereInPlace = _journal->keyValueStoreGetInt(canariesInPlaceKey, 0) != 0;
@@ -1252,6 +1253,35 @@ void SyncEngine::cancelKillSwitchAnalysis()
         _killSwitchAnalysis->cancel();
         _killSwitchAnalysis->deleteLater();
         _killSwitchAnalysis.clear();
+    }
+}
+
+// Nextcloud Sentinel - Malware scanner. Only holds single files back, so the
+// sync always goes on.
+void SyncEngine::startMalwareScan()
+{
+    const auto *scanner = MalwareScanner::instance();
+    if (!scanner || !scanner->isEnabled()) {
+        continueAfterKillSwitchAnalysis();
+        return;
+    }
+
+    _malwareScan = new MalwareScanJob(_syncItems, _localPath, this);
+    connect(_malwareScan, &MalwareScanJob::finished, this, [this] {
+        cancelMalwareScan();
+        qCInfo(lcEngine) << "Sentinel: Malware scan complete" << _stopWatch.addLapTime(QStringLiteral("Malware Scan Finished")) << "ms";
+        continueAfterKillSwitchAnalysis();
+    });
+    _malwareScan->start();
+}
+
+void SyncEngine::cancelMalwareScan()
+{
+    if (_malwareScan) {
+        disconnect(_malwareScan, nullptr, this, nullptr);
+        _malwareScan->cancel();
+        _malwareScan->deleteLater();
+        _malwareScan.clear();
     }
 }
 

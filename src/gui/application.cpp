@@ -50,6 +50,7 @@
 #include "libsync/killswitch/threatlogger.h"
 #include "libsync/killswitch/alertthrottle.h"
 #include "libsync/killswitch/actions/backupaction.h"
+#include "killswitch/malwarescancontroller.h"
 #include "killswitch/sentinelcontroller.h"
 #include "systray.h"
 
@@ -635,6 +636,9 @@ void Application::setupAccountsAndFolders()
     }
 
     qCInfo(lcApplication) << "Kill Switch protection initialized with 7 detectors, backup action, and notifications";
+
+    // Looks at single files and holds back only those; the Kill Switch stays out of it
+    new MalwareScanController(this);
 
     ConfigFile configFile;
     configFile.setMigrationPhase(ConfigFile::MigrationPhase::SetupUsers);

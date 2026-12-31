@@ -111,6 +111,7 @@ When suspicious activity is detected (mass deletions, file encryption patterns, 
 | **Base64 Detection** | Existing files whose whole content was replaced by base64 text: the first photo or document, or the 5th text file within the time window, trips the switch |
 | **Canary Files** | Honeypot files that must never change: any modification, rename or deletion trips the switch. The client creates its own, hidden and never sent to the server; you can add more by name |
 | **Sync Pause** | All sync folders are paused and an alert is raised; the pause survives a client restart until you reset it |
+| **Malware Scanner** | Looks inside each synced file for the tricks malware uses to get opened (a program named like a document, a trapped shortcut, a macro that downloads a program), and compares it with public lists of known malware kept on your computer. Only that file is held back, the rest keeps syncing. Works next to your antivirus, does not replace it |
 | **Backup Action** | Copies the files named by the triggering threat (useful for deletions coming from the server; local files that were already encrypted are recovered from the server's versions) |
 
 ### What a simulated attack looks like
@@ -239,7 +240,15 @@ src/libsync/killswitch/
     ├── syncaction               # Action interface
     └── backupaction             # Copies of the threatened files
 
+src/libsync/malwarescan/
+├── malwarerules             # The rules, applied to one file
+├── malwaredatabase          # Hashes of known malware, searched locally
+├── containerreader          # Reads ZIP and Office files, extracts macros
+└── malwarescanner           # Holds suspicious files back, remembers the ones declared safe
+
 src/gui/killswitch/
+├── malwarescancontroller    # Settings, alerts and history of the malware scanner
+├── malwaredatabaseupdater   # Downloads the public lists once a day
 ├── sentinelcontroller       # Pauses/resumes folders, raises the alert, persists the trigger
 ├── killswitchsettings       # Settings page (presets, thresholds, canaries)
 ├── killswitchalertdialog    # Alert shown when the switch trips

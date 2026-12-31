@@ -119,6 +119,10 @@ set(client_SRCS
     killswitch/threathistorydialog.cpp
     killswitch/sentinelcontroller.h
     killswitch/sentinelcontroller.cpp
+    killswitch/malwaredatabaseupdater.h
+    killswitch/malwaredatabaseupdater.cpp
+    killswitch/malwarescancontroller.h
+    killswitch/malwarescancontroller.cpp
     legalnotice.h
     legalnotice.cpp
     ignorelisteditor.h

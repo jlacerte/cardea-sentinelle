@@ -24,6 +24,7 @@
 #include <QStandardItemModel>
 #include <QStackedWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QToolBar>
 #include <QToolButton>
@@ -136,9 +137,14 @@ SettingsDialog::SettingsDialog(ownCloudGui *gui, QWidget *parent)
     _actionGroup->addAction(killSwitchAction);
     _toolBar->addAction(killSwitchAction);
     auto *killSwitchSettings = new KillSwitchSettings;
-    _ui->stack->addWidget(killSwitchSettings);
+    // Taller than the screen of a small laptop
+    auto *killSwitchScrollArea = new QScrollArea;
+    killSwitchScrollArea->setFrameShape(QFrame::NoFrame);
+    killSwitchScrollArea->setWidgetResizable(true);
+    killSwitchScrollArea->setWidget(killSwitchSettings);
+    _ui->stack->addWidget(killSwitchScrollArea);
     connect(this, &SettingsDialog::styleChanged, killSwitchSettings, &KillSwitchSettings::slotStyleChanged);
-    _actionGroupWidgets.insert(killSwitchAction, killSwitchSettings);
+    _actionGroupWidgets.insert(killSwitchAction, killSwitchScrollArea);
 
     const auto accountsList = AccountManager::instance()->accounts();
     for (const auto &account : accountsList) {

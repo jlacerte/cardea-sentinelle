@@ -198,6 +198,16 @@ set(libsync_SRCS
     killswitch/threatlogger.h
     killswitch/threatlogger.cpp
     killswitch/alertthrottle.h
+
+    # Nextcloud Sentinel - Malware Scanner
+    malwarescan/containerreader.h
+    malwarescan/containerreader.cpp
+    malwarescan/malwaredatabase.h
+    malwarescan/malwaredatabase.cpp
+    malwarescan/malwarerules.h
+    malwarescan/malwarerules.cpp
+    malwarescan/malwarescanner.h
+    malwarescan/malwarescanner.cpp
 )
 
 if (WIN32)

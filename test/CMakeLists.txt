@@ -10,6 +10,7 @@ set(CMAKE_AUTOMOC TRUE)
 
 find_package(Qt${QT_VERSION_MAJOR}Core5Compat ${REQUIRED_QT_VERSION} CONFIG QUIET)
 find_package(Qt${QT_VERSION_MAJOR} OPTIONAL_COMPONENTS HttpServer CONFIG QUIET)
+find_package(KF6Archive REQUIRED)
 
 add_library(testutils
   STATIC
@@ -68,6 +69,8 @@ nextcloud_add_test(FormatSignatureDetector)
 nextcloud_add_test(KillSwitchScenarios)
 nextcloud_add_test(KillSwitchSyncEngine)
 nextcloud_add_test(ThreatLogger)
+nextcloud_add_test(MalwareScanner)
+target_link_libraries(MalwareScannerTest PRIVATE KF6::Archive)
 nextcloud_add_test(SyncFileStatusTracker)
 nextcloud_add_test(Download)
 nextcloud_add_test(ChunkingNg)

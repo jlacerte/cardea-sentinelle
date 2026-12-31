@@ -146,6 +146,50 @@ If this file changes, sync will be paused.
 
 ---
 
+## Malware Scanner
+
+The scanner looks at each file before it is uploaded, and after it was
+downloaded but before it appears in your folder. It does not replace an
+antivirus. It looks for the tricks malware uses to get opened, and compares
+files up to 100 MB with public lists of known malware.
+
+| Found | Example |
+|-------|---------|
+| A program named like a document | `facture.pdf.exe`, also inside a `.zip`; or a `photo.jpg` that is really a program |
+| A trapped shortcut | A `.lnk` that starts a hidden command to download something |
+| A dangerous macro | A Word or Excel file whose macro starts by itself, downloads and runs a program; a `.docx` that contains macros |
+| Known malware | Any file whose content is on one of the lists below |
+
+Ordinary programs such as `setup.exe` are not a problem.
+
+A suspicious file is **not synchronized**. Everything else keeps syncing, and
+nothing is deleted: your file stays where it is, or on the server. It is listed
+in **Settings > Kill Switch > Malware Scanner**.
+
+- If you trust it, select it and click **This File Is Safe…**. If its content
+  changes later, it is checked again.
+- To only be told about suspicious files, clear **Do not synchronize suspicious
+  files**.
+- To test the scanner, use the harmless [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/).
+  Your antivirus may remove it first.
+
+### Lists of Known Malware
+
+Once a day, the client downloads lists of hashes (fingerprints of files). The
+comparison happens on your computer: neither your files nor their hashes are
+sent anywhere. Clear **Also recognize known malware** to turn this off.
+
+| List | What you need |
+|------|---------------|
+| [signature-base](https://github.com/Neo23x0/signature-base) (Florian Roth and contributors, [DRL 1.1](https://github.com/Neo23x0/signature-base/blob/master/LICENSE)), about 3,000 hashes | Nothing |
+| [MalwareBazaar](https://bazaar.abuse.ch), what was reported in the last 48 hours, added up day after day | A free key from [auth.abuse.ch](https://auth.abuse.ch), for not-for-profit use. Commercial use may need a subscription, see its [terms](https://abuse.ch/terms-of-use/) |
+
+To start with everything MalwareBazaar knows, download its complete list of
+hashes from the [export page](https://bazaar.abuse.ch/export/) and click
+**Import List…**.
+
+---
+
 ## Dashboard
 
 Access the Kill Switch Dashboard from Settings to view:

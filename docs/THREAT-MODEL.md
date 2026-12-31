@@ -33,6 +33,15 @@ Sentinel is therefore:
 - **not an antivirus**: it does not inspect processes, block the
   ransomware or prevent the local encryption; local files are lost until
   restored from the server.
+- **not a complete malware detector**: `MalwareScanner` (`src/libsync/malwarescan/`)
+  holds single files back when they use a known trick (disguised program,
+  trapped shortcut, downloading macro) or are on a public list of hashes. One
+  changed byte is enough to get past a hash. It misses other malware,
+  files above 100 MB on a list, encrypted archives, archives inside archives, Excel 4 macros, macros in
+  `.ppt`, files renamed after they were synced, and files opened on demand
+  through Windows virtual files (they are not downloaded by
+  `PropagateDownloadFile`). Its allow list is in the same unprotected
+  configuration file as the other settings.
 - **not a backup**: `BackupAction` (`actions/backupaction.cpp`) copies the
   files named by the triggering threat to
   `<AppData>/sentinel-backups/<timestamp>` (500 MB, 7 days). At trigger
